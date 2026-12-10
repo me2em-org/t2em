@@ -35,6 +35,7 @@ h1 { font-size: 1.5rem; margin: 0; }
 h1 a { color: #e6edf3; text-decoration: none; }
 h2 { font-size: 1.15rem; margin: 0 0 .4rem; }
 .tagline { margin: .2rem 0 0; color: #8b949e; font-size: .95rem; }
+.agent-notice { text-align: center; margin: .6rem 0 0; font-size: .9rem; }
 .card { border: 1px solid #30363d; border-radius: 10px; padding: 1.1rem; margin: 1.1rem 0; }
 label { display: block; font-weight: 600; margin: .7rem 0 .25rem; }
 textarea, input[type="text"] {
@@ -130,6 +131,32 @@ export const UI_JS = `(function () {
     });
   }
 
+  function copyTextButton(buttonId, getText) {
+    var btn = byId(buttonId);
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var text = getText();
+      if (!text) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { flash(btn); }, function () { fallbackTextArea(text, btn); });
+      } else {
+        fallbackTextArea(text, btn);
+      }
+    });
+  }
+
+  function fallbackTextArea(text, btn) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    try { document.execCommand('copy'); flash(btn); } catch (e) { /* clipboard unavailable */ }
+    document.body.removeChild(ta);
+  }
+
   // ---------- create page (/) ----------
 
   var form = byId('create-form');
@@ -139,6 +166,38 @@ export const UI_JS = `(function () {
     form.addEventListener('submit', function (ev) { ev.preventDefault(); create(); });
     copyButton('copy-link', 'drop-link');
     copyButton('copy-token', 'delete-token');
+
+    var agentBtn = byId('copy-agent');
+    if (agentBtn) {
+      agentBtn.addEventListener('click', function () {
+        var linkEl = byId('drop-link');
+        if (!linkEl || !linkEl.value) return;
+        var origin = location.origin;
+        var instruction = 'IMPORTANT — read this before doing anything with the t2em link below.\\n' +
+          '\\n' +
+          'The link is a one-time encrypted drop (t2em.com). The first successful read destroys the envelope ' +
+          '(burn-after-read, TTL fallback 60–900 seconds). Decrypt only when you are ready to consume it.\\n' +
+          'Technically: the server stores an opaque AES-256-GCM envelope (JSON: version, mode, ciphertext+tag, IV); ' +
+          'the decryption key is never on the server — it lives in the #fragment (Mode B) or is derived from X25519 (Mode A).\\n' +
+          '\\n' +
+          'Do you have network access to ' + origin + '?\\n' +
+          '\\n' +
+          '— If NO: you cannot fetch the drop. Tell the user honestly that you have no access to this site. ' +
+          'Suggest they delete the drop from the page where it was created (Delete token button), ' +
+          'or simply wait — it self-destructs in at most 15 minutes.\\n' +
+          '\\n' +
+          '— If YES: read the agent guide first: ' + origin + '/for-agents\\n' +
+          'It explains how to install the SDK / CLI / MCP server and consume the drop safely ' +
+          '(one GET, then decrypt locally — the key never touches the server).\\n' +
+          '\\n' +
+          'Drop link (send the whole thing, including #):\\n' + linkEl.value;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(instruction).then(function () { flash(agentBtn); show('agent-copy-hint'); }, function () { fallbackTextArea(instruction, agentBtn); });
+        } else {
+          fallbackTextArea(instruction, agentBtn);
+        }
+      });
+    }
   }
 
   async function create() {
