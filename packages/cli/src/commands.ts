@@ -14,11 +14,12 @@ import { secureWipeMultiple } from '@me2em/crypto';
 import {
   b64uDecodeStrict,
   encodeUtf8,
+  formatErrorLine,
   packDropAsym,
   packDropSym,
   unpackDropAsym,
   unpackDropSym,
-} from '@t2em/protocol';
+} from '@me2em/t2em-protocol';
 import { RelayClient, parseShareUrl, type WireEnvelope } from './client.js';
 import { HttpError } from './errors.js';
 import { fingerprintLine, keygenToFile, loadKeyFile } from './keys.js';
@@ -74,7 +75,7 @@ export async function runPull(options: Extract<CommandOptions, { command: 'pull'
       io.stderr(`relay envelope is '${envelope.mode}', but a Mode A keyfile was given`);
       return 1;
     }
-    const key = loadKeyFile(options.key, io.stderr);
+    const key = await loadKeyFile(options.key, io.stderr);
     try {
       if (envelope.senderPubKey !== undefined) {
         io.stderr(await fingerprintLine(envelope.senderPubKey)); // §4.2.1
@@ -91,11 +92,14 @@ export async function runPull(options: Extract<CommandOptions, { command: 'pull'
     plaintext = await unpackDropSym(envelope, fragment as string);
   }
   io.stdout(plaintext);
+  // §8.2 (v2.1 fix #11): --newline appends exactly one LF for $(...)
+  // use cases; default output stays byte-exact.
+  if (options.newline) io.stdout(new Uint8Array([0x0a]));
   return 0;
 }
 
 export async function runKeygen(options: Extract<CommandOptions, { command: 'keygen' }>, io: Io, _deps: CommandDeps): Promise<number> {
-  const publicKeyB64u = keygenToFile(options.out, io.stderr);
+  const publicKeyB64u = await keygenToFile(options.out, io.stderr);
   io.stderr(await fingerprintLine(publicKeyB64u));
   io.stderr(`keyfile written: ${options.out} (0600) — share the pubkey, never the file`);
   io.stdout(encodeUtf8(publicKeyB64u));
@@ -120,6 +124,7 @@ export function describeError(error: unknown): string {
     const code = error.code ? ` [${error.code}]` : '';
     return `relay error: HTTP ${error.status}${code} ${error.message}`;
   }
-  if (error instanceof Error) return error.message;
-  return String(error);
+  // §4.5 unified surface: protocol/crypto failures carry their
+  // taxonomy code (`MALFORMED: …`, `DECRYPTION_FAILED: …`).
+  return formatErrorLine(error);
 }

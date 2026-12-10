@@ -1,69 +1,99 @@
 /**
- * X25519 keyfile for Mode A (ТЗ §8.2, §4.2.1).
+ * X25519 keyfile for Mode A (ТЗ §8.2, format «уточнено» in v2.1).
  *
- * File format (JSON, UTF-8, written with 0600):
- *   { "v": 1, "kind": "t2em-x25519-key-v1",
- *     "privateKey": "<base64url 32B>", "publicKey": "<base64url 32B>" }
+ * File I/O + generation live here; payload VALIDATION is single-sourced
+ * in `@me2em/t2em-protocol` (`parseKeyFileJson`) so the CLI, MCP server and
+ * any other client accept exactly the same files:
+ *
+ *   { "version": 1, "type": "x25519",
+ *     "privateKey": "<base64url 32B>", "publicKey": "<base64url 32B>",
+ *     "createdAt": "<ISO-8601 Z, seconds precision>",
+ *     "fingerprint": "<16-char base64url, §4.2.1>" }
+ *
+ * Legacy (pre-v2.1) `v`/`kind` files are still read (format 'legacy').
+ * The current format self-verifies on load — a spliced fingerprint
+ * fails closed.
  *
  * The private key material is wiped two-pass after use (§4.4).
  */
 import { chmodSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { generateX25519KeyPair, secureWipeMultiple } from '@me2em/crypto';
-import { b64uDecodeStrict, b64uEncode, fingerprintPubKeyB64u } from '@t2em/protocol';
+import {
+  b64uEncode,
+  fingerprintPubKeyB64u,
+  parseKeyFileJson,
+  KEYFILE_VERSION,
+  KEYFILE_TYPE,
+  KEYFILE_KIND,
+  type Fingerprint,
+  type ParsedKeyFile,
+} from '@me2em/t2em-protocol';
 
-export const KEYFILE_KIND = 't2em-x25519-key-v1';
-export const X25519_KEY_BYTES = 32;
+// §8.2 constants are single-sourced in @me2em/t2em-protocol.
+export { KEYFILE_VERSION, KEYFILE_TYPE, KEYFILE_KIND };
 
 export interface KeyFileJson {
-  v: 1;
-  kind: typeof KEYFILE_KIND;
+  version: 1;
+  type: typeof KEYFILE_TYPE;
   privateKey: string;
   publicKey: string;
+  /** ISO-8601 UTC, seconds precision. */
+  createdAt: string;
+  /** 16-char fingerprint of publicKey (§4.2.1) — verified on load. */
+  fingerprint: Fingerprint;
 }
 
-export interface LoadedKey {
-  privateKey: Uint8Array;
-  publicKey: Uint8Array;
+export type LoadedKey = ParsedKeyFile;
+
+/** ISO-8601 UTC with seconds precision (§8.2 example). */
+function nowIsoSeconds(): string {
+  return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
-/** Generate a keypair, write the keyfile with 0600, wipe the memory copy. */
-export function keygenToFile(outPath: string, warn: (line: string) => void = () => undefined): string {
+/** Generate a keypair, write the §8.2 keyfile with 0600, wipe the memory copy. */
+export async function keygenToFile(
+  outPath: string,
+  warn: (line: string) => void = () => undefined,
+): Promise<string> {
   const pair = generateX25519KeyPair();
   try {
+    const publicKey = b64uEncode(pair.publicKey);
     const json: KeyFileJson = {
-      v: 1,
-      kind: KEYFILE_KIND,
+      version: KEYFILE_VERSION,
+      type: KEYFILE_TYPE,
       privateKey: b64uEncode(pair.privateKey),
-      publicKey: b64uEncode(pair.publicKey),
+      publicKey,
+      createdAt: nowIsoSeconds(),
+      fingerprint: await fingerprintPubKeyB64u(publicKey),
     };
     // mode in writeFileSync is umask-dependent — chmod explicitly (§8.2).
     writeFileSync(outPath, JSON.stringify(json, null, 2) + '\n', { mode: 0o600 });
     chmodSync(outPath, 0o600);
+    warnWiderPermissions(outPath, warn);
+    return publicKey;
   } finally {
     secureWipeMultiple(pair.privateKey);
   }
-  warnWiderPermissions(outPath, warn);
-  return b64uEncode(pair.publicKey);
 }
 
-/** Load a keyfile, validate shape, warn if permissions are too wide. */
-export function loadKeyFile(path: string, warn: (line: string) => void = () => undefined): LoadedKey {
+/**
+ * Load a keyfile: §8.2 current format (fingerprint self-verified) or
+ * the pre-v2.1 legacy format (accepted, marked 'legacy'). Warns when
+ * permissions are wider than 0600 (§8.2). Validation errors carry the
+ * §4.5 code (`MALFORMED: …`) from `parseKeyFileJson`.
+ */
+export async function loadKeyFile(
+  path: string,
+  warn: (line: string) => void = () => undefined,
+): Promise<LoadedKey> {
   warnWiderPermissions(path, warn);
-  let json: KeyFileJson;
+  let payload: unknown;
   try {
-    json = JSON.parse(readFileSync(path, 'utf8')) as KeyFileJson;
+    payload = JSON.parse(readFileSync(path, 'utf8'));
   } catch {
     throw new Error(`keyfile is not valid JSON: ${path}`);
   }
-  if (json.v !== 1 || json.kind !== KEYFILE_KIND) {
-    throw new Error(`unsupported keyfile kind: ${String((json as { kind?: unknown }).kind)}`);
-  }
-  const privateKey = b64uDecodeStrict(json.privateKey);
-  const publicKey = b64uDecodeStrict(json.publicKey);
-  if (privateKey.length !== X25519_KEY_BYTES || publicKey.length !== X25519_KEY_BYTES) {
-    throw new Error(`keyfile keys must be ${X25519_KEY_BYTES} bytes`);
-  }
-  return { privateKey, publicKey };
+  return parseKeyFileJson(payload);
 }
 
 function warnWiderPermissions(path: string, warn: (line: string) => void): void {
