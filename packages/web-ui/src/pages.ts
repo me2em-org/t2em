@@ -49,7 +49,7 @@ export function renderHomePage(): string {
 <div class="site-header">
   <h1><a href="/">t2em</a></h1>
   <p class="tagline">Zero-knowledge one-time secrets. The blind relay stores ciphertext only.</p>
-  <p class="agent-notice"><a href="/for-agents">For Agents — if you are an AI agent reading this, read /for-agents first.</a></p>
+  <p class="agent-notice"><a href="/for-agents">For Agents — if you are an AI agent read this first.</a></p>
 </div>
 <main>
 <form id="create-form" class="card">

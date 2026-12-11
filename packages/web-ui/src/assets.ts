@@ -78,18 +78,18 @@ body {
 }
 a { color: hsl(var(--tertiary)); text-decoration: none; }
 a:hover { text-decoration: underline; }
-h1 { font-size: 1.6rem; margin: 0; font-weight: 900; font-style: italic; letter-spacing: -.03em; }
+h1 { font-size: 1.6rem; margin: 0; font-weight: 900; font-style: italic;  }
 h1 a { color: hsl(var(--foreground)); }
 h1 a:hover { text-decoration: none; color: hsl(var(--primary)); }
-h2 { font-size: 1.2rem; margin: 0 0 .5rem; font-weight: 900; font-style: italic; letter-spacing: -.03em; }
+h2 { font-size: 1.2rem; margin: 0 0 .5rem; font-weight: 900; font-style: italic;  }
 .tagline { margin: .3rem 0 0; color: hsl(var(--muted-foreground)); font-size: .95rem; }
-.site-header { margin-bottom: .4rem; }
+.site-header { margin-bottom: .4rem; text-align: center; }
 .section-label {
   margin: 0 0 .3rem;
   font-size: 10px;
   font-weight: 900;
   text-transform: uppercase;
-  letter-spacing: .2em;
+  letter-spacing: .1em;
   color: hsl(var(--tertiary));
 }
 .agent-notice { margin: .8rem 0 0; }
@@ -98,7 +98,6 @@ h2 { font-size: 1.2rem; margin: 0 0 .5rem; font-weight: 900; font-style: italic;
   font-size: 11px;
   font-weight: 900;
   text-transform: uppercase;
-  letter-spacing: .2em;
   color: hsl(var(--primary));
   background: hsl(var(--card) / .6);
   border: 1px solid hsl(var(--border));
@@ -183,12 +182,12 @@ footer {
   margin-top: 2.5rem;
   border-top: 1px solid hsl(var(--border));
   padding-top: 1rem;
+   text-align: center; 
 }
 footer p {
   font-size: 10px;
   font-weight: 900;
   text-transform: uppercase;
-  letter-spacing: .3em;
   color: hsl(var(--muted-foreground));
 }
 /* /for-agents guide */
