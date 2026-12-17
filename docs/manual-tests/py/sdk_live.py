@@ -8,7 +8,7 @@
 Проверяет: Mode B (push/pull), одноразовость (повторное чтение -> 404),
 Mode A (X25519), чужой ключ не расшифровывает, досрочное удаление
 (неверный токен -> 403, верный -> drop исчезает), keyfile 0600 и его
-совместимость с форматом TS-CLI `t2em-cli keygen`.
+совместимость с форматом TS-CLI `t2em keygen`.
 Секреты и токены не печатаются.
 """
 from __future__ import annotations
@@ -90,7 +90,7 @@ try:
 except HttpError as e:
     check(e.status == 404, f"после delete -> 404 (got {e.status})")
 
-# 6. Keyfile: 0600, совместим с TS CLI (t2em-cli keygen / pull --key).
+# 6. Keyfile: 0600, совместим с TS CLI (t2em keygen / pull --key).
 tmp = os.path.join(tempfile.mkdtemp(), "agent.key")
 pub_b64 = write_keyfile(tmp)
 mode = stat.S_IMODE(os.stat(tmp).st_mode)

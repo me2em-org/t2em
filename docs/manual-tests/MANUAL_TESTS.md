@@ -17,7 +17,7 @@ Mode A + CLI + Python SDK + MCP). Каждый пункт: шаг → ожида
 | 0.1 | `node -v` | ≥ 18 (рекомендован 22) |
 | 0.2 | `corepack enable && pnpm -v` | pnpm 10.x |
 | 0.3 | `git clone git@github.com:me2em-org/t2em.git && cd t2em && pnpm install && pnpm -r build` | сборка без ошибок; есть `packages/*/dist` |
-| 0.4 | `alias t2em-cli='"$(pwd)"/packages/cli/dist/main.js'` (в текущую сессию) | `t2em-cli --version` → `t2em-cli 0.1.0 (protocol v1)` ✅ |
+| 0.4 | `alias t2em='"$(pwd)"/packages/cli/dist/main.js'` (в текущую сессию) | `t2em --version` → `t2em 0.1.0 (protocol v1)` ✅ |
 | 0.5 | `python3 -m venv .venv && source .venv/bin/activate && pip install -e ./python-sdk` | `python -c "import t2em"` без ошибок |
 | 0.6 | MCP-сервер собран | `node packages/mcp-server/dist/main.js` стартует (молча ждёт JSON-RPC на stdin) ✅ |
 
@@ -49,7 +49,7 @@ Mode A + CLI + Python SDK + MCP). Каждый пункт: шаг → ожида
 |----|-----|----------|
 | B1 | `curl -s https://t2em.com/health` | 200, статус-тело health-check ✅ |
 | B2 | `curl -sI https://t2em.com/ \| grep -i security` | CSP `default-src 'none'`, `script-src 'self'` без `unsafe-inline`; X-Content-Type-Options и т.п. ✅ |
-| B3 | Создать drop командой `t2em-cli push --ttl 300` (см. C4) | 201 внутри CLI; stderr содержит drop id и `delete token:` |
+| B3 | Создать drop командой `t2em push --ttl 300` (см. C4) | 201 внутри CLI; stderr содержит drop id и `delete token:` |
 | B4 | `curl -s -o /dev/null -w "%{http_code}" -X DELETE https://t2em.com/api/v1/drop/<id>` | `401` (нет токена) ✅ |
 | B5 | … с `-H "x-delete-token: $(printf 'f%.0s' {1..64})"` | `403` ✅ |
 | B6 | … с верным токеном из stderr шага B3 | `200` ✅ |
@@ -58,7 +58,7 @@ Mode A + CLI + Python SDK + MCP). Каждый пункт: шаг → ожида
 | B9 | `curl -s -o /dev/null -w "%{http_code}" -X PUT https://t2em.com/api/v1/drop/<id>` | `404/405` — метод не обслуживается |
 | B10 | Полный крипто-контур API покрывают скрипты D1/D2 (ручной curl не должен конструировать AES-GCM) | D1/D2 зелёные |
 
-## C. CLI `t2em-cli` (ТЗ §8.2)
+## C. CLI `t2em` (ТЗ §8.2)
 
 Контракт: секреты — только через stdin (`--secret` запрещён); диагностика —
 только в stderr; секрет pull — на stdout без хвостового `\n`;
@@ -66,24 +66,24 @@ Mode A + CLI + Python SDK + MCP). Каждый пункт: шаг → ожида
 
 | ID | Шаг | Ожидание |
 |----|-----|----------|
-| C1 | `t2em-cli --help` | help-текст, exit 0 ✅ |
-| C2 | `t2em-cli --version` | `t2em-cli 0.1.0 (protocol v1)`, exit 0 ✅ |
-| C3 | `t2em-cli keygen --out /tmp/agent.key` | pubkey (43 симв. base64url) на stdout **без** `\n`; `fingerprint: XXXXXXXX` и имя файла в stderr; `ls -l` → `-rw-------` (0600) ✅ |
-| C4 | `echo "секрет-123" \| t2em-cli push --ttl 120` | exit 0; URL `https://t2em.com/s/<uuid>#<ключ>` на stdout; drop id + `delete token:` в stderr ✅ |
-| C5 | `t2em-cli pull "<url из C4>"` | exit 0; секрет на stdout без хвостового перевода строки (`xxd \| tail -1` не кончается `0a`) ✅ |
-| C6 | Повторить C5 с той же ссылкой | exit 1, `t2em-cli: drop not found, expired or already consumed` ✅ |
-| C7 | `echo secret \| t2em-cli push --to <pubkey из C3> --ttl 120` | exit 0; `fingerprint:` получателя в stderr (сверить с C3!); URL **без** `#` ✅ |
-| C8 | `t2em-cli pull "<url из C7>" --key /tmp/agent.key` | exit 0, секрет на stdout ✅ |
-| C9 | `t2em-cli pull "<url из C7>"` (Mode A без --key) | exit 2, `pull needs a Mode B url with #fragment or --key` ✅ |
-| C10 | `t2em-cli pull "<url B>#fragment" --key /tmp/agent.key` | exit 2, `#fragment and --key are mutually exclusive` ✅ |
-| C11 | `t2em-cli delete "<url>" --token <токен из C4>` | exit 0; затем pull → exit 1 ✅ |
-| C12 | `t2em-cli delete "<url>" --token AAAA` | exit 1, `HTTP 403 [FORBIDDEN] Invalid delete token` ✅ |
-| C13 | `echo x \| t2em-cli push --secret boom` | exit 2, `--secret is forbidden` ✅ |
-| C14 | `echo x \| t2em-cli push --ttl 59` и `--ttl 901` и `--ttl abc` | exit 2, `--ttl must be an integer 60..900` ✅ |
-| C15 | `t2em-cli bogus` | exit 2, `unknown command` ✅ |
+| C1 | `t2em --help` | help-текст, exit 0 ✅ |
+| C2 | `t2em --version` | `t2em 0.1.0 (protocol v1)`, exit 0 ✅ |
+| C3 | `t2em keygen --out /tmp/agent.key` | pubkey (43 симв. base64url) на stdout **без** `\n`; `fingerprint: XXXXXXXX` и имя файла в stderr; `ls -l` → `-rw-------` (0600) ✅ |
+| C4 | `echo "секрет-123" \| t2em push --ttl 120` | exit 0; URL `https://t2em.com/s/<uuid>#<ключ>` на stdout; drop id + `delete token:` в stderr ✅ |
+| C5 | `t2em pull "<url из C4>"` | exit 0; секрет на stdout без хвостового перевода строки (`xxd \| tail -1` не кончается `0a`) ✅ |
+| C6 | Повторить C5 с той же ссылкой | exit 1, `t2em: drop not found, expired or already consumed` ✅ |
+| C7 | `echo secret \| t2em push --to <pubkey из C3> --ttl 120` | exit 0; `fingerprint:` получателя в stderr (сверить с C3!); URL **без** `#` ✅ |
+| C8 | `t2em pull "<url из C7>" --key /tmp/agent.key` | exit 0, секрет на stdout ✅ |
+| C9 | `t2em pull "<url из C7>"` (Mode A без --key) | exit 2, `pull needs a Mode B url with #fragment or --key` ✅ |
+| C10 | `t2em pull "<url B>#fragment" --key /tmp/agent.key` | exit 2, `#fragment and --key are mutually exclusive` ✅ |
+| C11 | `t2em delete "<url>" --token <токен из C4>` | exit 0; затем pull → exit 1 ✅ |
+| C12 | `t2em delete "<url>" --token AAAA` | exit 1, `HTTP 403 [FORBIDDEN] Invalid delete token` ✅ |
+| C13 | `echo x \| t2em push --secret boom` | exit 2, `--secret is forbidden` ✅ |
+| C14 | `echo x \| t2em push --ttl 59` и `--ttl 901` и `--ttl abc` | exit 2, `--ttl must be an integer 60..900` ✅ |
+| C15 | `t2em bogus` | exit 2, `unknown command` ✅ |
 | C16 | `export T2EM_BASE_URL=https://siteup24.workers.dev`, повторить C4→C6 | полный цикл на workers.dev работает ✅ |
-| C17 | `printf '' \| t2em-cli push --ttl 120` (пустой stdin) | exit 1, понятная ошибка без URL ✅ |
-| C18 | `t2em-cli keygen` (без --out) | exit 2, `keygen requires --out` ✅ |
+| C17 | `printf '' \| t2em push --ttl 120` (пустой stdin) | exit 1, понятная ошибка без URL ✅ |
+| C18 | `t2em keygen` (без --out) | exit 2, `keygen requires --out` ✅ |
 
 ## D. NodeJS-скрипты (папка `docs/manual-tests/js/`)
 
@@ -104,7 +104,7 @@ D1/D2 — против живого прод-релея; D3 — из корня 
 | E1 | `python3 docs/manual-tests/py/sdk_live.py` | 12 PASS: Mode B push/pull, повтор 404, Mode A, чужой ключ, delete 403/200/404, keyfile 0600 ✅ |
 | E2 | `python3 docs/manual-tests/py/sdk_live.py https://siteup24.workers.dev` | те же PASS на workers.dev |
 | E3 | `pytest python-sdk/tests -q` | все тесты зелёные (включая бит-совместимость с векторами) |
-| E4 | Кросс keyfile: pubkey из E1 → `t2em-cli pull "<mode A url>" --key <файл из E1>` (создав drop через `t2em-cli push --to <pub из E1>`) | CLI и Python читают один формат keyfile ✅ (формат общий) |
+| E4 | Кросс keyfile: pubkey из E1 → `t2em pull "<mode A url>" --key <файл из E1>` (создав drop через `t2em push --to <pub из E1>`) | CLI и Python читают один формат keyfile ✅ (формат общий) |
 | E5 | Ошибочная ветка: `client.pull_text("https://t2em.com/s/00000000-0000-0000-0000-000000000000")` | `HttpError`, `status == 404` — ветвление по таксономии §4.5 работает |
 
 ## F. MCP-сервер (ТЗ §8.4)
@@ -130,9 +130,9 @@ D1/D2 — против живого прод-релея; D3 — из корня 
 
 | ID | Шаг | Ожидание |
 |----|-----|----------|
-| G1 | `echo cross \| t2em-cli push --ttl 300` → `client.pull_text(<url>)` в Python | один и тот же секрет ✅ |
-| G2 | `client.push(secret="cross2", ttl=300)` → `t2em-cli pull <url>` | один и тот же секрет ✅ |
-| G3 | Python `client.push(secret=..., recipient_pubkey=<pub CLI>)` → `t2em-cli pull <url> --key <keyfile CLI>` | Mode A между Python-отправителем и CLI-получателем ✅ |
+| G1 | `echo cross \| t2em push --ttl 300` → `client.pull_text(<url>)` в Python | один и тот же секрет ✅ |
+| G2 | `client.push(secret="cross2", ttl=300)` → `t2em pull <url>` | один и тот же секрет ✅ |
+| G3 | Python `client.push(secret=..., recipient_pubkey=<pub CLI>)` → `t2em pull <url> --key <keyfile CLI>` | Mode A между Python-отправителем и CLI-получателем ✅ |
 | G4 | D3 (векторы TS) + E3 (векторы Python) на одном `vectors/t2em-drop.v1.json` | обе экосистемы бит-совместимы между собой |
 
 ## H. Гигиена и безопасность
@@ -154,8 +154,8 @@ D1/D2 — против живого прод-релея; D3 — из корня 
 
 | # | Шаг | Ожидание |
 |---|-----|----------|
-| I1 | `t2em-cli keygen --out /tmp/a.key` → stderr | строка `fingerprint: <16 символов base64url>` ✅ |
-| I2 | `echo s \| t2em-cli push --to <pubkey>` → stderr | `fingerprint: <16 символов>` получателя; URL без `#fragment` |
+| I1 | `t2em keygen --out /tmp/a.key` → stderr | строка `fingerprint: <16 символов base64url>` ✅ |
+| I2 | `echo s \| t2em push --to <pubkey>` → stderr | `fingerprint: <16 символов>` получателя; URL без `#fragment` |
 | I3 | MCP `t2em_keygen` | `key_id` — 16 символов |
 
 ### I.2 Keyfile §8.2 (v2.1 формат)
@@ -163,7 +163,7 @@ D1/D2 — против живого прод-релея; D3 — из корня 
 | # | Шаг | Ожидание |
 |---|-----|----------|
 | I4 | `cat /tmp/a.key` | поля `version:1, type:"x25519", privateKey, publicKey, createdAt, fingerprint(16)`; права 0600 |
-| I5 | Сплайсинг: заменить `fingerprint` на `0…0`, `t2em-cli pull … --key /tmp/a.key` | отказ: `MALFORMED: keyfile fingerprint mismatch …`, exit 1 |
+| I5 | Сплайсинг: заменить `fingerprint` на `0…0`, `t2em pull … --key /tmp/a.key` | отказ: `MALFORMED: keyfile fingerprint mismatch …`, exit 1 |
 | I6 | Legacy-файл `{v:1, kind:"t2em-x25519-key-v1", privateKey, publicKey}` | `pull --key` работает (format legacy); Python `load_keyfile` — то же |
 | I7 | Python: `write_keyfile()` → `load_keyfile()` | формат §8.2, `format="current"`, fingerprint совпадает; TS↔PY файлы взаимозаменяемы |
 
@@ -179,8 +179,8 @@ D1/D2 — против живого прод-релея; D3 — из корня 
 
 | # | Шаг | Ожидание |
 |---|-----|----------|
-| I11 | `t2em-cli pull <url> > out` ; `wc -c out` | байт-точный размер plaintext (без добавленного `\n`) |
-| I12 | `t2em-cli pull <url> --newline > out` | размер +1 (один `\n` в конце); `--newline --newline` → exit 2 |
+| I11 | `t2em pull <url> > out` ; `wc -c out` | байт-точный размер plaintext (без добавленного `\n`) |
+| I12 | `t2em pull <url> --newline > out` | размер +1 (один `\n` в конце); `--newline --newline` → exit 2 |
 
 ### I.5 Единая поверхность ошибок (§4.5)
 

@@ -3,7 +3,7 @@
 Runnable integration examples for t2em (populated from Этап 3 onward,
 after the CLI and SDK exist):
 
-- shell pipelines with `t2em-cli` (stdin/stdout, exit codes);
+- shell pipelines with `t2em` (stdin/stdout, exit codes);
 - Node.js script using `@t2em/protocol` directly;
 - Python (LangGraph/CrewAI) using the `t2em` PyPI package;
 - MCP configuration snippets for Claude Code / Cursor / Windsurf.

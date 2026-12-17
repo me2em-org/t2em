@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { UI_ASSETS, UI_JS } from '../src/assets.js';
 import { WEB_UI_CSP } from '../src/index.js';
 import { renderAgentsPage, renderHomePage, renderNotFoundPage, renderOpenPage } from '../src/pages.js';
-import type { Envelope } from '@me2em/t2em-protocol';
+import type { Envelope } from '@t2em/protocol';
 
 function symEnvelope(ciphertext = 'A'.repeat(64)): Envelope {
   return { v: 1, mode: 'sym', ciphertext, iv: 'B'.repeat(16) };
@@ -119,8 +119,8 @@ describe('renderAgentsPage (/for-agents, repeat-safe static guide)', () => {
   it('ranks the consumption options and says to choose exactly ONE', () => {
     expect(html).toContain('Choose exactly ONE option');
     expect(html).toContain('Option 1 — recommended');
-    expect(html).toContain('npx @me2em/t2em-cli');
-    expect(html).toContain('npm i -g @me2em/t2em-mcp-server');
+    expect(html).toContain('npx @t2em/cli');
+    expect(html).toContain('npm i -g @t2em/mcp');
     expect(html).toContain('pip install t2em');
     expect(html).toContain('Raw HTTP + your own crypto');
     expect(html).toContain("recipient's private keyfile"); // Mode A marker line

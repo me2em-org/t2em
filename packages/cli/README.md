@@ -1,15 +1,15 @@
-# @me2em/t2em-cli
+# @t2em/cli
 
 `t2em` — command-line client for [t2em.com](https://t2em.com)
 (ТЗ `docs/TZ_t2em.md` §8.2; the binary was renamed from `t2em-cli`
-to `t2em`, the npm package name stays `@me2em/t2em-cli`).
+to `t2em`, the npm package name stays `@t2em/cli`).
 
 ## Install
 
 ```bash
-npm install -g @me2em/t2em-cli     # provides the `t2em` command
+npm install -g @t2em/cli     # provides the `t2em` command
 # or run without installing:
-npx @me2em/t2em-cli pull "<url>"
+npx @t2em/cli pull "<url>"
 ```
 
 ## Contract (fixed in the ТЗ)

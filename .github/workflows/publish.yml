@@ -45,14 +45,15 @@ jobs:
         run: |
           corepack pnpm install --frozen-lockfile
           corepack pnpm -r build
-      - name: Pack and publish @me2em/t2em-* (protocol → cli → mcp-server)
+      - name: Pack and publish @t2em/* (protocol → cli → mcp-server)
         run: |
           set -euo pipefail
           STAGE="${RUNNER_TEMP}/stage"
           mkdir -p "$STAGE"
           for n in protocol cli mcp-server; do
+            pkg=$n; [ "$n" = mcp-server ] && pkg=mcp
             (cd "packages/$n" && corepack pnpm pack --pack-destination "$STAGE" >/dev/null)
-            tgz=$(ls "$STAGE"/me2em-t2em-"$n"-*.tgz)
+            tgz=$(ls "$STAGE"/t2em-"$pkg"-*.tgz)
             mkdir -p "$STAGE/$n"
             tar -xzf "$tgz" -C "$STAGE/$n"
             (cd "$STAGE/$n/package" && npm publish --access public)

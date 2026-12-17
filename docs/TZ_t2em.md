@@ -182,7 +182,7 @@ t2em/
 ├── packages/
 │   ├── protocol/          @t2em/protocol      — криптографическое ядро
 │   ├── relay-server/      @t2em/relay-server  — Blind Relay (Workers + Node)
-│   ├── cli/               @t2em/cli           — CLI (t2em-cli)
+│   ├── cli/               @t2em/cli           — CLI (t2em)
 │   ├── mcp-server/        @t2em/mcp-server    — MCP сервер
 │   └── web-ui/            @t2em/web-ui        — Web UI (embedded в relay)
 ├── python-sdk/            t2em                — Python SDK (PyPI)
@@ -279,12 +279,12 @@ Mode A требует, чтобы отправитель достоверно з
 
 | Канал | Механизм | Достоверность |
 |---|---|---|
-| **Keyfile** | `t2em-cli keygen --out ./agent.key` печатает pubkey; получатель передаёт pubkey любым каналом | Ручная сверка отпечатка |
+| **Keyfile** | `t2em keygen --out ./agent.key` печатает pubkey; получатель передаёт pubkey любым каналом | Ручная сверка отпечатка |
 | **QR (Web UI)** | Web UI показывает pubkey и его QR-код | Визуальная сверка |
 | **Отпечаток (fingerprint)** | `fingerprint = base64url(sha256(pubkey))[0..8]` — 8 символов для сверки голосом/в чате | Защита от подмены/MITM при сверке вне канала |
 | **Реестр we2em (v2.0)** | `GET https://we2em.com/api/v1/keys/:pubkey` — pubkey, привязанный аттестацией владельца (см. `TZ_we2em.md` §5.6) | Криптографическая (attestation) |
 
-**Требование:** CLI при `push --to <pubkey>` выводит отпечаток получателя в stderr. `t2em-cli pull` в Mode A выводит отпечаток отправителя, если присутствует `senderPubKey`.
+**Требование:** CLI при `push --to <pubkey>` выводит отпечаток получателя в stderr. `t2em pull` в Mode A выводит отпечаток отправителя, если присутствует `senderPubKey`.
 
 ### 4.3. Mode B: Zero-Key Bootstrap (#fragment URL)
 
@@ -596,16 +596,16 @@ TYPE: string (INCR + EXPIRE)
 
 1. **Боб** запускает в терминале:
    ```bash
-   $ echo "$DB_PASSWORD" | t2em-cli push --ttl 300
+   $ echo "$DB_PASSWORD" | t2em push --ttl 300
    https://t2em.com/s/abc123#xyz789
    ```
 2. **Боб** сохраняет URL в CI/CD secret (GitHub Actions secret, GitLab variable).
 3. **CI/CD pipeline** (на production runner):
    ```bash
-   $ export DB_PASSWORD=$(t2em-cli pull "$T2EM_URL")
+   $ export DB_PASSWORD=$(t2em pull "$T2EM_URL")
    $ ./deploy.sh
    ```
-4. **`t2em-cli pull`** делает `GET /s/abc123`, расшифровывает, выводит в stdout.
+4. **`t2em pull`** делает `GET /s/abc123`, расшифровывает, выводит в stdout.
 5. **Envelope** удалён (GETDEL).
 6. **`DB_PASSWORD`** в переменной окружения, используется deployment-скриптом.
 
@@ -622,12 +622,12 @@ TYPE: string (INCR + EXPIRE)
 
 1. **Карл** генерирует 1000 ключей, для каждого:
    ```bash
-   $ echo "$API_KEY" | t2em-cli push --ttl 900 --out urls/device-$i.txt
+   $ echo "$API_KEY" | t2em push --ttl 900 --out urls/device-$i.txt
    ```
    *(Исправлено в v2.0: лимит v1 — 900 с. Устройство обязано выполнить первый boot и pull в течение 15 минут; для отложенного provisioning — повторный push на устройстве или v2.0 managed secrets.)*
 2. **Устройства** при первом boot:
    ```bash
-   $ API_KEY=$(t2em-cli pull "$(cat /boot/t2em-url.txt)")
+   $ API_KEY=$(t2em pull "$(cat /boot/t2em-url.txt)")
    $ echo "API_KEY=$API_KEY" >> /etc/device.conf
    ```
 3. **Envelope** удалён после pull.
@@ -666,7 +666,7 @@ TYPE: string (INCR + EXPIRE)
 - **OpenAPI 3.1** спецификация на `GET /openapi.json`.
 - **Content negotiation:** `Accept: application/json` → JSON, `Accept: text/html` → Web UI.
 
-### 8.2. CLI (`t2em-cli`)
+### 8.2. CLI (`t2em`)
 
 **Установка:**
 
@@ -680,28 +680,28 @@ npx @t2em/cli
 
 ```bash
 # Создать дроп (Mode B, симметричный)
-$ echo "secret" | t2em-cli push --ttl 300
+$ echo "secret" | t2em push --ttl 300
 https://t2em.com/s/abc123#xyz789
 
 # Создать дроп (Mode A, на pubkey получателя)
-$ echo "secret" | t2em-cli push --to <base64url-pubkey> --ttl 300
+$ echo "secret" | t2em push --to <base64url-pubkey> --ttl 300
 t2em: recipient fingerprint: 9f86d08e (stderr)
 https://t2em.com/s/abc123
 
 # Получить дроп
-$ t2em-cli pull "https://t2em.com/s/abc123#xyz789"
+$ t2em pull "https://t2em.com/s/abc123#xyz789"
 secret
 
 # Получить дроп (Mode A, с privkey)
-$ t2em-cli pull "https://t2em.com/s/abc123" --key ./agent.key
+$ t2em pull "https://t2em.com/s/abc123" --key ./agent.key
 secret
 
 # Генерация keypair
-$ t2em-cli keygen --out ./agent.key
+$ t2em keygen --out ./agent.key
 <base64url-pubkey>
 
 # Удалить дроп
-$ t2em-cli delete "https://t2em.com/s/abc123" --token <delete_token>
+$ t2em delete "https://t2em.com/s/abc123" --token <delete_token>
 ```
 
 **Требования:**
@@ -1468,10 +1468,10 @@ Health check.
 - TTL: 60..900 seconds
 
 ## CLI
-$ echo "secret" | t2em-cli push --ttl 300
+$ echo "secret" | t2em push --ttl 300
 https://t2em.com/s/abc123#xyz789
 
-$ t2em-cli pull "https://t2em.com/s/abc123#xyz789"
+$ t2em pull "https://t2em.com/s/abc123#xyz789"
 secret
 
 ## MCP
