@@ -82,7 +82,7 @@ describe('CLI commands over the real relay app (ТЗ §8.2 journeys)', () => {
 
   it('Mode A: keygen → push --to (fingerprint in stderr) → pull --key', async () => {
     const t = makeTransport();
-    const dir = mkdtempSync(join(tmpdir(), 't2em-cli-test-'));
+    const dir = mkdtempSync(join(tmpdir(), 't2em-test-'));
     const keyPath = join(dir, 'agent.key');
 
     const gen = makeRig(t, '');
@@ -106,7 +106,7 @@ describe('CLI commands over the real relay app (ТЗ §8.2 journeys)', () => {
 
   it('Mode B url opened with --key fails with a mode mismatch (exit 1)', async () => {
     const t = makeTransport();
-    const dir = mkdtempSync(join(tmpdir(), 't2em-cli-test-'));
+    const dir = mkdtempSync(join(tmpdir(), 't2em-test-'));
     const keyPath = join(dir, 'agent.key');
     await runKeygen({ command: 'keygen', out: keyPath }, makeRig(t, '').io, t.deps);
 

@@ -316,17 +316,18 @@ export const UI_JS = `(function () {
           'Technically: the server stores an opaque AES-256-GCM envelope (JSON: version, mode, ciphertext+tag, IV); ' +
           'the decryption key is never on the server — it lives in the #fragment (Mode B) or is derived from X25519 (Mode A).\\n' +
           '\\n' +
-          'Do you have network access to ' + origin + '?\\n' +
+          'Can you reach ' + origin + ' from your environment?\\n' +
           '\\n' +
           '— If NO: you cannot fetch the drop. Tell the user honestly that you have no access to this site. ' +
           'Suggest they delete the drop from the page where it was created (Delete token button), ' +
           'or simply wait — it self-destructs in at most 15 minutes.\\n' +
           '\\n' +
           '— If YES: read the agent guide first: ' + origin + '/for-agents\\n' +
-          'It explains how to install the SDK / CLI / MCP server and consume the drop safely ' +
+          'It lists the common fetch+decrypt path and four consumption options to choose ONE from ' +
+          '(CLI, MCP server, Python SDK, raw HTTP) — and explains how to consume the drop safely ' +
           '(one GET, then decrypt locally — the key never touches the server).\\n' +
           '\\n' +
-          'Drop link (send the whole thing, including #):\\n' + linkEl.value;
+          'Drop link (send the whole thing, including #):\\n' + String.fromCharCode(96) + linkEl.value + String.fromCharCode(96);
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(instruction).then(function () { flash(agentBtn); show('agent-copy-hint'); }, function () { fallbackTextArea(instruction, agentBtn); });
         } else {

@@ -1,5 +1,5 @@
 /**
- * Pure argument parsing for `t2em-cli` (ТЗ §8.2).
+ * Pure argument parsing for `t2em` (ТЗ §8.2).
  * Kept side-effect-free so the exit-code contract is unit-testable.
  *
  * Two layers:
@@ -24,13 +24,13 @@ export type ParsedInvocation =
 
 const COMMANDS: readonly CommandName[] = ['push', 'pull', 'keygen', 'delete'];
 
-export const HELP_TEXT = `t2em-cli — Zero-Knowledge Token Transfer (t2em.com)
+export const HELP_TEXT = `t2em — Zero-Knowledge Token Transfer (t2em.com)
 
 Usage:
-  echo "secret" | t2em-cli push [--ttl <60..900>] [--to <base64url-pubkey>]
-  t2em-cli pull <url> [--key <keyfile>]
-  t2em-cli keygen --out <keyfile>
-  t2em-cli delete <url> --token <delete_token>
+  echo "secret" | t2em push [--ttl <60..900>] [--to <base64url-pubkey>]
+  t2em pull <url> [--key <keyfile>]
+  t2em keygen --out <keyfile>
+  t2em delete <url> --token <delete_token>
 
 Options:
   --ttl     drop lifetime in seconds, 60..900 (default: 300)

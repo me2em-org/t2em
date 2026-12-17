@@ -1,7 +1,16 @@
 # @me2em/t2em-cli
 
-`t2em-cli` — command-line client for [t2em.com](https://t2em.com)
-(ТЗ `docs/TZ_t2em.md` §8.2).
+`t2em` — command-line client for [t2em.com](https://t2em.com)
+(ТЗ `docs/TZ_t2em.md` §8.2; the binary was renamed from `t2em-cli`
+to `t2em`, the npm package name stays `@me2em/t2em-cli`).
+
+## Install
+
+```bash
+npm install -g @me2em/t2em-cli     # provides the `t2em` command
+# or run without installing:
+npx @me2em/t2em-cli pull "<url>"
+```
 
 ## Contract (fixed in the ТЗ)
 
@@ -12,15 +21,15 @@
 - **Env:** `T2EM_BASE_URL` (default `https://t2em.com`).
 - **Keyfiles:** permission `0600`, `secureWipe` after use.
 
-## Commands (Этап 3)
+## Commands
 
 ```
-echo "secret" | t2em-cli push --ttl 300          # Mode B
-echo "secret" | t2em-cli push --to <pubkey>      # Mode A (+ fingerprint on stderr)
-t2em-cli pull "https://t2em.com/s/abc123#xyz789"
-t2em-cli pull "https://t2em.com/s/abc123" --key ./agent.key
-t2em-cli keygen --out ./agent.key
-t2em-cli delete "https://t2em.com/s/abc123" --token <delete_token>
+echo "secret" | t2em push --ttl 300          # Mode B
+echo "secret" | t2em push --to <pubkey>      # Mode A (+ fingerprint on stderr)
+t2em pull "https://t2em.com/s/abc123#xyz789"
+t2em pull "https://t2em.com/s/abc123" --key ./agent.key
+t2em keygen --out ./agent.key
+t2em delete "https://t2em.com/s/abc123" --token <delete_token>
 ```
 
 ## Status

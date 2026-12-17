@@ -1,12 +1,12 @@
 {
   "name": "@me2em/t2em-cli",
   "version": "0.1.0",
-  "description": "t2em-cli — command line client for t2em.com (push/pull/keygen/delete, UNIX pipes, ТЗ §8.2)",
+  "description": "t2em — command line client for t2em.com (push/pull/keygen/delete, UNIX pipes, ТЗ §8.2)",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "t2em-cli": "./dist/main.js"
+    "t2em": "./dist/main.js"
   },
   "exports": {
     ".": {

@@ -1,5 +1,5 @@
 /**
- * Relay API client for `t2em-cli` (ТЗ §5, §8.2).
+ * Relay API client for the `t2em` binary (ТЗ §5, §8.2).
  *
  * Speaks only the JSON contract (`Accept: application/json`) — no HTML
  * parsing, ever (§8.1 API-first). The transport is injectable so the

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `t2em-cli` entry point (ТЗ §8.2).
+ * `t2em` entry point (ТЗ §8.2).
  *
  * Wires the exit-code contract: 0 success · 1 error · 2 invalid args.
  * Base url comes from T2EM_BASE_URL (default https://t2em.com).
@@ -35,19 +35,19 @@ async function main(argv: readonly string[]): Promise<number> {
       return 0;
 
     case 'version':
-      console.log(`t2em-cli ${CLI_VERSION} (protocol v${T2EM_PROTOCOL_VERSION})`);
+      console.log(`t2em ${CLI_VERSION} (protocol v${T2EM_PROTOCOL_VERSION})`);
       return 0;
 
     case 'invalid':
-      console.error(`t2em-cli: ${invocation.reason}`);
-      console.error("run 't2em-cli --help' for usage");
+      console.error(`t2em: ${invocation.reason}`);
+      console.error("run 't2em --help' for usage");
       return 2;
 
     case 'command': {
       const parsed = parseOptions(invocation);
       if (parsed.kind === 'invalid') {
-        console.error(`t2em-cli: ${parsed.reason}`);
-        console.error("run 't2em-cli --help' for usage");
+        console.error(`t2em: ${parsed.reason}`);
+        console.error("run 't2em --help' for usage");
         return 2;
       }
       const io = realIo();
@@ -66,10 +66,10 @@ async function main(argv: readonly string[]): Promise<number> {
         }
       } catch (error) {
         if (error instanceof UsageError) {
-          console.error(`t2em-cli: ${error.message}`);
+          console.error(`t2em: ${error.message}`);
           return 2;
         }
-        console.error(`t2em-cli: ${describeError(error)}`);
+        console.error(`t2em: ${describeError(error)}`);
         return 1;
       }
     }
