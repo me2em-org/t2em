@@ -45,7 +45,10 @@ SECRET_B = f"py manual mode B {id(object())}"
 
 # 1. Mode B: push -> pull_text.
 drop = client.push(secret=SECRET_B, ttl=120)
-check(drop.url.startswith(f"{BASE}/s/") and "#" in drop.url, f"Mode B url с #fragment: {drop.url[:40]}...")
+# Релей всегда отвечает каноническим url https://t2em.com/s/<id> (ТЗ §5),
+# даже при BASE на workers.dev — проверяем контракт, а не хост запроса.
+check(drop.url.startswith("https://t2em.com/s/") and "#" in drop.url,
+      f"Mode B url канонический с #fragment: {drop.url[:40]}...")
 check(drop.expires_in == 120 and bool(drop.delete_token), "expires_in=120, delete_token выдан")
 check(client.pull_text(drop.url) == SECRET_B, "pull_text вернул исходный секрет")
 

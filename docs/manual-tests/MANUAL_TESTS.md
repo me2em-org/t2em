@@ -1,7 +1,8 @@
 # Приёмочное тестирование t2em — авто-прогон + ручной остаток
 
-Полный авто-прогон: **2026-12-17**, коммит `5fa3efb` (release `0.1.0`, npm-скоуп
-`@t2em/*`, PyPI SDK `0.6.1`). Всё, что воспроизводимо без человека, прогоняется
+Полный авто-прогон: **2026-12-17** дважды — на `5fa3efb` (до публикации) и на
+`c823f3f` (после публикации npm `@t2em/*` 0.1.0 и PyPI `t2em` 0.6.1; результаты
+совпали). Всё, что воспроизводимо без человека, прогоняется
 скриптами; ниже — (1) чем покрыто и как повторить, (2) находки прогона,
 (3) сокращённый список того, что осмысленно проверять вручную.
 
@@ -36,6 +37,7 @@ python3 -m pip install -e ./python-sdk   # для Python-скриптов (ил�
 | B1–B10 (HTTP API) | `bash docs/manual-tests/run_battery.sh` — curl-лестница 401/403/200/404/405, health, security-заголовки | ✅ |
 | C1–C18 (CLI) | тот же скрипт: keygen/push/pull/delete, Mode A, TTL-границы, коды выхода, C16 на `t2em-relay.siteup24.workers.dev` | ✅ 47/47 |
 | D1/D2 (Node live) | `node docs/manual-tests/js/mode_b_live.mjs` (15 PASS), `node docs/manual-tests/js/mode_a_live.mjs` (8 PASS) | ✅ |
+| D4/E2 (alt host) | те же D1/D2/E1-скрипты с аргументом `https://t2em-relay.siteup24.workers.dev` | ✅ 15+8+12 (после фикса sdk_live — находка 5) |
 | D3 (векторы) | `node docs/manual-tests/js/vectors_check.mjs` — 25 векторов + Ed25519/sender/key-schedule/fingerprint-пины (скрипт переписан 2026-12-17 под расширенный набор v2.1) | ✅ все |
 | E1/E5 (SDK live) | `python3 docs/manual-tests/py/sdk_live.py` — 12 PASS (Mode B/A, 404-повтор, чужой ключ, delete 403/200, keyfile 0600); zero-uuid → `HttpError 404` | ✅ |
 | F1–F11, I3, I15–I17 (MCP) | stdio-харнесс: JSON-RPC initialize → tools/list → tools/call; 6 тулов, vault-хэндлы, postman-echo-подстановка `{{sec_…}}`, SSRF-негативы (http/169.254/credentials), wipe, `keyfile_path`, сплайснутый keyfile, zero-logging | ✅ 18/18 |
@@ -43,6 +45,7 @@ python3 -m pip install -e ./python-sdk   # для Python-скриптов (ил�
 | I4–I14 (формат keyfile, cross-mode, `--newline`) | батарея + кросс-скрипт: поля §8.2, сплайсинг fingerprint → отказ, legacy-формат, MALFORMED обе стороны (TS и PY), DECRYPTION_FAILED, байт-точный `--newline` | ✅ |
 | H1/H2/H3/H5/H6 | права 0600; секрет отсутствует в stderr и в git; `Cache-Control: no-store`; leak-проба; `pnpm audit --prod --audit-level high` → «No known vulnerabilities» | ✅ |
 | I18 (abuse-лимит) | 70 параллельных POST /api/v1/drop → `429` с `x-ratelimit-limit: 30`, `x-ratelimit-remaining: 0`, `retry-after: 7` | ✅ |
+| Релиз-смоук | чистые окружения: `npm i -g @t2em/cli && t2em --version`; `npm view @t2em/{cli,mcp,protocol} version`; `pip install t2em==0.6.1` + `import t2em` | ✅ npm 0.1.0 ×3, `t2em 0.1.0 (protocol v1)`, PyPI 0.6.1 |
 | A3–A11 (Web UI) | headless-браузер (agent-browser): создание (ключ в `#`), чтение ровно один раз + Copy, reload → «Link not found», ссылка без якоря → «Missing decryption key», секрет отсутствует в DOM/localStorage/sessionStorage/cookies, TTL-истечение, досрочное уничтожение, zero-uuid, гонка двух вкладок (ровно одна читает), мобильный вьюпорт | ✅ 11/12 |
 
 Скрипт CLI-батареи (`run_battery.sh`) лежит в `docs/manual-tests/` и запускается
@@ -67,6 +70,11 @@ python3 -m pip install -e ./python-sdk   # для Python-скриптов (ил�
 4. **I18 уточнение:** при берсте часть запросов отваливается структурной
    валидацией 400 ДО лимитера (нужен валидный конверт); для чистого замера
    брать конверт из `packDropSym` (см. скрипт батареи).
+5. **sdk_live.py на альт-хосте.** Ассерт формы url ожидал `BASE/s/…`, а релей
+   по контракту всегда возвращает канонический `https://t2em.com/s/<id>`
+   (§5, даже при POST на workers.dev). Скрипт исправлен на проверку
+   канонического url; E1 на альт-хосте теперь 12/12, на t2em.com — без
+   регрессии. Это баг тест-скрипта, не продукта.
 
 ---
 
@@ -80,9 +88,7 @@ python3 -m pip install -e ./python-sdk   # для Python-скриптов (ил�
 | A1 | Открыть `https://t2em.com` с включённым DevTools → Network | запросы только к t2em.com; **сейчас: бекон `static.cloudflareinsights.com`** — принять решение (см. находку 3) |
 | A2 | DevTools → Console | нет ошибок CSP / mixed content (авто-прогон не читает консоль живого браузера) |
 | A12 | Открыть сайт на реальном телефоне | UI читабелен, кнопки доступны пальцем (эмуляция вьюпорта — не то же самое) |
-| C16/D4/E2 (alt host) | Повторить полный цикл D1/D2/E1 с аргументом `https://t2em-relay.siteup24.workers.dev` | те же PASS на workers.dev (C16 уже подтверждён автоматом; D-скрипты и SDK на альт-хосте — за вами) |
 | H4 | Консоль Upstash → DBSIZE после всех тестов | 0 (все drop потреблены/удалены/истекли) — требует доступа к Upstash |
-| Релиз-смоук после npm publish | В чистой папке: `npm i -g @t2em/cli && t2em --version`; `npx -y @t2em/cli --help`; `pip install t2em && python -c "import t2em; print(t2em.__version__)"` | версии соответствуют релизу; help совпадает с контрактом §8.2 |
 
 Всё остальное (B, C, D, E, F, G, I-секции) — прогоните скриптами из раздела 1:
 это быстрее и детерминированнее ручного тыканья.
