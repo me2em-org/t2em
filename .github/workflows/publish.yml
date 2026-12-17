@@ -45,7 +45,7 @@ jobs:
         run: |
           corepack pnpm install --frozen-lockfile
           corepack pnpm -r build
-      - name: Pack and publish @t2em/* (protocol → cli → mcp-server)
+      - name: Pack and publish @t2em/* (protocol → cli → mcp)
         run: |
           set -euo pipefail
           STAGE="${RUNNER_TEMP}/stage"
@@ -56,7 +56,13 @@ jobs:
             tgz=$(ls "$STAGE"/t2em-"$pkg"-*.tgz)
             mkdir -p "$STAGE/$n"
             tar -xzf "$tgz" -C "$STAGE/$n"
-            (cd "$STAGE/$n/package" && npm publish --access public)
+            name=$(node -p "require('$STAGE/$n/package/package.json').name")
+            ver=$(node -p "require('$STAGE/$n/package/package.json').version")
+            if npm view "$name@$ver" version >/dev/null 2>&1; then
+              echo "skip $name@$ver — already on npm"
+            else
+              (cd "$STAGE/$n/package" && npm publish --access public)
+            fi
           done
 
   pypi:
