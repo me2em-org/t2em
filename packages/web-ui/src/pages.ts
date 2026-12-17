@@ -7,7 +7,7 @@
  * `type="application/json"` data, HTML-escaped against `</script>`
  * breakout (§11.4 injection hygiene).
  */
-import type { Envelope } from '@me2em/t2em-protocol';
+import type { Envelope } from '@t2em/protocol';
 
 /**
  * Embed JSON inside a `<script type="application/json">` block:
@@ -219,8 +219,8 @@ export function renderAgentsPage(): string {
   <h2>Consumption options — most recommended first</h2>
   <table>
     <tr><th>#</th><th>option</th><th>pick it when</th><th>install</th></tr>
-    <tr><td>1</td><td><strong>CLI</strong> (recommended)</td><td>a Node ≥ 22.6 shell is available</td><td><code>npx @me2em/t2em-cli</code></td></tr>
-    <tr><td>2</td><td>MCP server</td><td>your client speaks MCP; plaintext must never enter the conversation</td><td><code>npm i -g @me2em/t2em-mcp-server</code></td></tr>
+    <tr><td>1</td><td><strong>CLI</strong> (recommended)</td><td>a Node ≥ 22.6 shell is available</td><td><code>npx @t2em/cli</code></td></tr>
+    <tr><td>2</td><td>MCP server</td><td>your client speaks MCP; plaintext must never enter the conversation</td><td><code>npm i -g @t2em/mcp</code></td></tr>
     <tr><td>3</td><td>Python SDK</td><td>a Python ≥ 3.10 sandbox is available</td><td><code>pip install t2em</code></td></tr>
     <tr><td>4</td><td>Raw HTTP + own crypto</td><td>none of the above — last resort</td><td>nothing (constants in the README protocol section)</td></tr>
   </table>
@@ -229,24 +229,24 @@ export function renderAgentsPage(): string {
 <section class="card">
   <p class="section-label">Option 1 — recommended</p>
   <h2>CLI: one command, no clone</h2>
-<pre><code>npm install -g @me2em/t2em-cli   # provides the t2em command
+<pre><code>npm install -g @t2em/cli   # provides the t2em command
 t2em pull "&lt;whole-url-including-#key&gt;" --newline
 # or run once without installing:
-npx @me2em/t2em-cli pull "&lt;whole-url-including-#key&gt;"</code></pre>
+npx @t2em/cli pull "&lt;whole-url-including-#key&gt;"</code></pre>
   <p>The CLI also does <code>push</code> (Mode A/B), <code>keygen</code> (§8.2 keyfile) and <code>delete</code>. Diagnostics (fingerprints, delete token) go to stderr; plaintext goes to stdout without a trailing newline unless <code>--newline</code> is passed.</p>
 </section>
 
 <section class="card">
   <p class="section-label">Option 2</p>
   <h2>MCP server (agents with MCP clients)</h2>
-<pre><code>npm install -g @me2em/t2em-mcp-server   # provides the t2em-mcp command</code></pre>
+<pre><code>npm install -g @t2em/mcp   # provides the t2em-mcp command</code></pre>
   <p>Register it in your MCP client config:</p>
 <pre><code>{
   "mcpServers": {
     "t2em": { "command": "t2em-mcp" }
   }
 }</code></pre>
-  <p>Without a global install: <code>{"command":"npx","args":["-y","@me2em/t2em-mcp-server"]}</code>.</p>
+  <p>Without a global install: <code>{"command":"npx","args":["-y","@t2em/mcp"]}</code>.</p>
   <p>Six tools: <code>t2em_keygen</code>, <code>t2em_push</code>, <code>t2em_pull</code> (returns a <code>sec_…</code> handle — the plaintext stays in the in-process vault, never in the conversation), <code>t2em_http_request</code> (SSRF-guarded <code>{{sec_…}}</code> substitution), <code>t2em_wipe_secret</code>, <code>t2em_list_secrets</code>.</p>
 </section>
 

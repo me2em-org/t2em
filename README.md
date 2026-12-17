@@ -2,7 +2,7 @@
 
 [![CI & Security](https://github.com/me2em-org/t2em/actions/workflows/ci-security.yml/badge.svg)](https://github.com/me2em-org/t2em/actions/workflows/ci-security.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
-[![npm: @me2em/t2em-cli](https://img.shields.io/npm/v/%40me2em/t2em-cli)](https://www.npmjs.com/package/@me2em/t2em-cli)
+[![npm: @t2em/cli](https://img.shields.io/npm/v/%40t2em/cli)](https://www.npmjs.com/package/@t2em/cli)
 [![PyPI: t2em](https://img.shields.io/pypi/v/t2em)](https://pypi.org/project/t2em/)
 
 `t2em.com` — эфемерная zero-knowledge доставка секретов (Blind Relay):
@@ -28,7 +28,7 @@ Ed25519-производные децентрализованные личнос
 **CLI (one-liner, Node ≥ 22.6):**
 
 ```bash
-npx @me2em/t2em-cli pull "https://t2em.com/s/<id>#<ключ>" --newline
+npx @t2em/cli pull "https://t2em.com/s/<id>#<ключ>" --newline
 ```
 
 **Python (≥ 3.10):**
@@ -91,15 +91,15 @@ info = "me2em/crypto/v1/t2em-drop", 32B)` → AES-256-GCM. В URL **нет
 
 | # | Клиент | Для кого | Команда |
 |---|--------|----------|---------|
-| 1 | **CLI** | shell / автоматизация | `npm install -g @me2em/t2em-cli` (бинарник `t2em`) |
-| 2 | **MCP-сервер** | MCP-совместимые агенты | `npm install -g @me2em/t2em-mcp-server` (бинарник `t2em-mcp`) |
+| 1 | **CLI** | shell / автоматизация | `npm install -g @t2em/cli` (бинарник `t2em`) |
+| 2 | **MCP-сервер** | MCP-совместимые агенты | `npm install -g @t2em/mcp` (бинарник `t2em-mcp`) |
 | 3 | **Python SDK** | Python ≥ 3.10 | `pip install t2em` |
-| 4 | Библиотеки протокола | встраивание | npm `@me2em/t2em-protocol` / Python низкоуровневый фасад |
+| 4 | Библиотеки протокола | встраивание | npm `@t2em/protocol` / Python низкоуровневый фасад |
 | — | Web UI | люди | просто [t2em.com](https://t2em.com) |
 
-Публикуемые npm-пакеты монорепо: `@me2em/t2em-protocol`,
-`@me2em/t2em-cli`, `@me2em/t2em-mcp-server`
-(`@me2em/t2em-relay-server` и `@me2em/t2em-web-ui` — для self-hosting).
+Публикуемые npm-пакеты монорепо: `@t2em/protocol`,
+`@t2em/cli`, `@t2em/mcp`
+(`@t2em/relay-server` и `@t2em/web-ui` — для self-hosting).
 
 ---
 
@@ -149,7 +149,7 @@ client.delete(drop.id, drop.delete_token)
 ## MCP-сервер
 
 ```bash
-npm install -g @me2em/t2em-mcp-server
+npm install -g @t2em/mcp
 ```
 
 Регистрация в MCP-клиенте:
@@ -162,7 +162,7 @@ npm install -g @me2em/t2em-mcp-server
 }
 ```
 
-Без глобальной установки: `{"command":"npx","args":["-y","@me2em/t2em-mcp-server"]}`.
+Без глобальной установки: `{"command":"npx","args":["-y","@t2em/mcp"]}`.
 
 Шесть инструментов: `t2em_keygen`, `t2em_push`, `t2em_pull`
 (возвращает хэндл `sec_…` — plaintext остаётся во внутрипроцессном
@@ -202,7 +202,7 @@ burn_after_reading}` → `201 {id, url, expires_in, delete_token}`;
 fingerprint(16)`, права `0600`, `secureWipe` после загрузки;
 fingerprint самоверифицируется (сплайсинг → отказ); legacy-формат
 читается. Валидация одна на всех клиентов: `parseKeyFileJson` в
-`@me2em/t2em-protocol`. Тест-векторы: `vectors/t2em-drop.v1.json`
+`@t2em/protocol`. Тест-векторы: `vectors/t2em-drop.v1.json`
 (25 векторов, бит-в-бит TS↔Python).
 
 ## Self-hosting relay
@@ -232,11 +232,11 @@ RAM-only адаптер для разработки. Тела запросов, 
 ```
 t2em/
 ├── packages/
-│   ├── protocol/       @me2em/t2em-protocol      — криптографическое ядро (Mode A/B)
-│   ├── relay-server/   @me2em/t2em-relay-server  — Blind Relay (Workers + Node)
-│   ├── cli/            @me2em/t2em-cli           — бинарник t2em (push/pull/keygen/delete)
-│   ├── mcp-server/     @me2em/t2em-mcp-server    — MCP-сервер (6 tools, SSRF-guard)
-│   └── web-ui/         @me2em/t2em-web-ui        — Web UI (vanilla JS, без фреймворков)
+│   ├── protocol/       @t2em/protocol      — криптографическое ядро (Mode A/B)
+│   ├── relay-server/   @t2em/relay-server  — Blind Relay (Workers + Node)
+│   ├── cli/            @t2em/cli           — бинарник t2em (push/pull/keygen/delete)
+│   ├── mcp-server/     @t2em/mcp    — MCP-сервер (6 tools, SSRF-guard)
+│   └── web-ui/         @t2em/web-ui        — Web UI (vanilla JS, без фреймворков)
 ├── python-sdk/         t2em                      — Python SDK (PyPI)
 ├── docs/               ТЗ и документация
 ├── infra/              Wrangler / Docker конфиги
@@ -245,7 +245,7 @@ t2em/
 
 **Правило зависимостей (ТЗ §3.5):** строго вверх
 (`protocol → @me2em/crypto → @me2em/core`); внутри монорепо — только
-`workspace:^`. npm-зависимости между `@me2em/*` и `@we2em/*`
+`workspace:^`. npm-зависимости между `@t2em/*` и `@we2em/*`
 запрещены — интеграция с we2em.com только runtime (HTTP/OIDC).
 
 ## Разработка
@@ -276,9 +276,9 @@ Final), [`docs/TZ_t2em_v2.1.md`](./docs/TZ_t2em_v2.1.md), индекс —
 | 0 | Скелет монорепо, CI (gitleaks + build/test + CodeQL), freeze-константы протокола | **готово** |
 | 1 | MVP: Mode B, Blind Relay API v1, Upstash, деплой Workers | **готово, live: t2em.com** |
 | 2 | Mode A (X25519 + fingerprint), тест-векторы `vectors/t2em-drop.v1.json` | **готово** |
-| 3 | `@me2em/t2em-cli` | **готово** |
+| 3 | `@t2em/cli` | **готово** |
 | 4 | Python SDK (PyCA `cryptography`), bit-compat с векторами | **готово, PyPI 0.6.0** |
-| 5 | `@me2em/t2em-mcp-server` (6 tools, SSRF-guard, InMemorySecretVault) | **готово** |
+| 5 | `@t2em/mcp` (6 tools, SSRF-guard, InMemorySecretVault) | **готово** |
 | 6 | Приёмка по ТЗ §17, security review, npm-публикация (Trusted Publishing) | **в процессе** |
 | 7 | ТЗ v2.1: P0 abuse-limits, P1 криптоконтракт, P2 error surface + keyfile в MCP + доки | **готово** |
 
