@@ -1,5 +1,5 @@
 /**
- * Command implementations for `t2em-cli` (ТЗ §8.2).
+ * Command implementations for the `t2em` binary (ТЗ §8.2).
  *
  * Each `run*` returns an exit code (0 success, 1 runtime failure) and
  * receives its I/O through `Io`, so tests run the full command layer

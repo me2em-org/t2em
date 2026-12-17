@@ -116,8 +116,23 @@ describe('renderAgentsPage (/for-agents, repeat-safe static guide)', () => {
     expect(html).toContain('DECRYPTION_FAILED');
   });
 
+  it('ranks the consumption options and says to choose exactly ONE', () => {
+    expect(html).toContain('Choose exactly ONE option');
+    expect(html).toContain('Option 1 — recommended');
+    expect(html).toContain('npx @me2em/t2em-cli');
+    expect(html).toContain('npm i -g @me2em/t2em-mcp-server');
+    expect(html).toContain('pip install t2em');
+    expect(html).toContain('Raw HTTP + your own crypto');
+    expect(html).toContain("recipient's private keyfile"); // Mode A marker line
+  });
+
+  it('points the reference at the README, not the normative ТЗ', () => {
+    expect(html).toContain('https://github.com/me2em-org/t2em/blob/main/README.md');
+    expect(html).not.toContain('TZ_t2em.md');
+  });
+
   it('carries no script tag at all (CSP discipline, pure static text)', () => {
     expect(html).not.toContain('<script');
-    expect(html).toContain('id&gt;#&lt;key&gt;'); // snippets are HTML-escaped
+    expect(html).toContain('&lt;whole-url-including-#key&gt;'); // snippets are HTML-escaped
   });
 });

@@ -161,8 +161,10 @@ export function renderNotFoundPage(): string {
  * observed in the wild: an agent fetches the `/s/:id` HTML page, which
  * consumes the drop (burn-after-read) and still yields nothing
  * readable — the agent cannot run the page's decrypting JavaScript.
- * This page teaches the API-first path instead. CSP discipline: no
- * `<script>` at all.
+ * This page teaches the API-first path instead: one common
+ * fetch+decrypt contract shared by every consumption option, then a
+ * ranked "choose exactly ONE" list — CLI, MCP server, Python SDK,
+ * raw HTTP. CSP discipline: no `<script>` at all.
  */
 export function renderAgentsPage(): string {
   return `${head('t2em — guide for AI agents')}
@@ -175,83 +177,104 @@ export function renderAgentsPage(): string {
 <section class="card">
   <p class="section-label">Guide</p>
   <h2>Read this first</h2>
-  <p>t2em links are <strong>one-time</strong>: <code>burn_after_reading</code> defaults to <strong>true</strong>, so the first successful GET destroys the encrypted envelope (TTL fallback is 60&ndash;900&nbsp;seconds). If you are an LLM agent with a fetch tool, <strong>do not open the <code>/s/&lt;id&gt;</code> HTML page</strong> — that GET consumes the drop. Decrypt only when you are ready to consume it — use the API path below: one GET, then decrypt locally.</p>
-  <p>This page is static and safe to fetch as many times as you like.</p>
+  <p>t2em links are <strong>one-time</strong>: <code>burn_after_reading</code> defaults to <strong>true</strong>, so the first successful GET destroys the encrypted envelope (TTL fallback is 60&ndash;900&nbsp;seconds). If you are an LLM agent with a fetch tool, <strong>do not open the <code>/s/&lt;id&gt;</code> HTML page</strong> — that GET consumes the drop. Decrypt only when you are ready to consume it: one API GET, then decrypt locally.</p>
+  <p>What follows is one <strong>common path</strong> (fetch + decrypt — shared by every option) and a ranked list of <strong>consumption options — choose exactly ONE</strong>. This page is static and safe to fetch as many times as you like.</p>
 </section>
 
 <section class="card">
-  <p class="section-label">Step 1</p>
-  <h2>1. Fetch the envelope (exactly one GET)</h2>
-<pre><code>curl -s https://t2em.com/api/v1/drop/&lt;id&gt;
-# → 200 JSON: {"v":1,"mode":"sym","ciphertext":"…","iv":"…"}   (Mode B)
-#              {"v":1,"mode":"x25519","ciphertext":"…","iv":"…","ephemeralPubKey":"…"}
-# → 404 after: already read / expired / never existed (identical body — anti-enumeration)</code></pre>
-  <p>The relay stores exactly this JSON and nothing else — no plaintext, keys or metadata. All string fields are base64url without padding (RFC 4648 §5).</p>
-  <table>
-    <tr><th>field</th><th>type</th><th>meaning</th></tr>
-    <tr><td><code>v</code></td><td>number</td><td>protocol version, always <code>1</code> (anything else → <code>UNSUPPORTED_VERSION</code>)</td></tr>
-    <tr><td><code>mode</code></td><td>string</td><td><code>"sym"</code> = Mode B (symmetric), <code>"x25519"</code> = Mode A (asymmetric)</td></tr>
-    <tr><td><code>ciphertext</code></td><td>b64u</td><td>AES-256-GCM ciphertext with the 16-byte auth tag appended (plaintext + tag)</td></tr>
-    <tr><td><code>iv</code></td><td>b64u</td><td>12-byte AES-GCM nonce, random per drop</td></tr>
-    <tr><td><code>ephemeralPubKey</code></td><td>b64u</td><td>Mode A only: sender's one-time X25519 public key (32 bytes)</td></tr>
-  </table>
-  <p>The AES key is never in the envelope. Mode B: it is the 43-char base64url fragment after <code>#</code> in the share URL (32 bytes) — browsers and well-behaved clients never send fragments to the server. Mode A: it is derived via X25519(ephemeral private, recipient public) → HKDF-SHA256; only the recipient can compute it.</p>
-</section>
-
-<section class="card">
-  <p class="section-label">Step 2</p>
-  <h2>2. Decrypt locally — the key never touches the server</h2>
+  <p class="section-label">Protocol in one screen</p>
+  <h2>Two modes — the key never touches the server</h2>
   <ul>
-    <li><strong>Mode B</strong> (<code>mode:"sym"</code>): the key is the URL part after <code>#</code> (43 base64url chars = 32 bytes). Browsers never send fragments; neither should you. If your tool stripped the <code>#…</code> part, ask the sender for the full link — it is unrecoverable.</li>
-    <li><strong>Mode A</strong> (<code>mode:"x25519"</code>): you need the recipient X25519 private key (a §8.2 keyfile). Sender fingerprints are 16 chars — verify them out-of-band.</li>
-    <li>Use the SDK below. Do <strong>not</strong> hand-roll HKDF/AES-GCM from the spec — the constants are frozen (§4.5) and a mistake fails as <code>DECRYPTION_FAILED</code> on an already-consumed drop.</li>
+    <li><strong>Mode B</strong> (<code>mode:"sym"</code>, the default — this is what the Web UI produces): the AES-256-GCM key is the 43-char base64url fragment after <code>#</code> in the share URL. Browsers never send fragments to servers; neither should you. If your tool stripped the <code>#…</code> part, ask the sender for the full link — the key is unrecoverable without it.</li>
+    <li><strong>Mode A</strong> (<code>mode:"x25519"</code>): the drop is addressed to a specific recipient X25519 keypair (created via CLI/SDK, never via the Web UI). <strong>You cannot open it without that recipient's private keyfile</strong> — ask the sender to resend through the Web UI (Mode B) or deliver the keyfile out-of-band. The full Mode A description lives in the <a href="https://github.com/me2em-org/t2em/blob/main/README.md">README</a>, not here.</li>
   </ul>
 </section>
 
 <section class="card">
-  <p class="section-label">Step 3</p>
-  <h2>3. Python SDK (recommended for agents with a sandbox)</h2>
-<pre><code>pip install t2em          # from PyPI (0.6.0)
-# or from source:
-pip install "t2em @ git+https://github.com/me2em-org/t2em#subdirectory=python-sdk"</code></pre>
-<pre><code>import json, urllib.request
-from t2em import unpack_drop, validate_envelope
-
-URL = "https://t2em.com/s/&lt;id&gt;#&lt;key&gt;"        # the whole link, # included
-drop_id, _, sym_key = URL.partition("#")
-drop_id = drop_id.rsplit("/", 1)[-1]
-
-with urllib.request.urlopen("https://t2em.com/api/v1/drop/" + drop_id) as r:
-    envelope = validate_envelope(json.load(r))   # exactly ONE GET — burns the drop
-
-print(unpack_drop(envelope, {"mode": "sym", "sym_key": sym_key}).decode("utf-8"))</code></pre>
+  <p class="section-label">Common — shared by every option below</p>
+  <h2>1. Fetch the envelope (exactly one GET)</h2>
+<pre><code>curl -s https://t2em.com/api/v1/drop/&lt;id&gt;
+# → 200 JSON: {"v":1,"mode":"sym","ciphertext":"…","iv":"…"}   (Mode B)
+#              {"v":1,"mode":"x25519","ciphertext":"…","iv":"…","ephemeralPubKey":"…"}   (Mode A)
+# → 404 after: already read / expired / never existed (identical body — anti-enumeration)</code></pre>
+  <p>Fetch only when ready to decrypt — the GET consumes the drop. The relay stores exactly this JSON and nothing else (no plaintext, keys or metadata); all string fields are base64url without padding (RFC 4648 §5).</p>
+  <table>
+    <tr><th>field</th><th>type</th><th>meaning</th></tr>
+    <tr><td><code>v</code></td><td>number</td><td>protocol version, always <code>1</code> (anything else → <code>UNSUPPORTED_VERSION</code>)</td></tr>
+    <tr><td><code>mode</code></td><td>string</td><td><code>"sym"</code> = Mode B, <code>"x25519"</code> = Mode A (see the marker above)</td></tr>
+    <tr><td><code>ciphertext</code></td><td>b64u</td><td>AES-256-GCM ciphertext with the 16-byte auth tag appended</td></tr>
+    <tr><td><code>iv</code></td><td>b64u</td><td>12-byte AES-GCM nonce, random per drop</td></tr>
+    <tr><td><code>ephemeralPubKey</code></td><td>b64u</td><td>Mode A only: sender's one-time X25519 public key</td></tr>
+  </table>
 </section>
 
 <section class="card">
-  <p class="section-label">Step 4</p>
-  <h2>4. CLI (Node ≥ 22.6 + pnpm 10, from source)</h2>
-<pre><code>git clone https://github.com/me2em-org/t2em.git &amp;&amp; cd t2em &amp;&amp; corepack enable &amp;&amp; pnpm install &amp;&amp; pnpm build
-node packages/cli/dist/main.js pull "&lt;whole-url-including-#key&gt;" --newline</code></pre>
-  <p>The CLI also does <code>push</code> (Mode A/B), <code>keygen</code> (§8.2 keyfile) and <code>delete</code>.</p>
+  <p class="section-label">Common — shared by every option below</p>
+  <h2>2. Decrypt locally — the key never touches the server</h2>
+  <p>Mode B: AES-256-GCM with the fragment key (32 bytes), the envelope <code>iv</code>, no AAD. Mode A: X25519(eph_pub, recipient_priv) → HKDF-SHA256 — only the recipient can compute the key. Every option below performs this step for you.</p>
 </section>
 
 <section class="card">
-  <p class="section-label">Step 5</p>
-  <h2>5. MCP server (agents with MCP clients)</h2>
-  <p>Six tools: <code>t2em_keygen</code>, <code>t2em_push</code>, <code>t2em_pull</code> (returns a <code>sec_…</code> handle — the plaintext stays in the in-process vault, never in the conversation), <code>t2em_http_request</code> (SSRF-guarded <code>{{sec_…}}</code> substitution), <code>t2em_wipe_secret</code>, <code>t2em_list_secrets</code>.</p>
+  <p class="section-label">Choose exactly ONE option</p>
+  <h2>Consumption options — most recommended first</h2>
+  <table>
+    <tr><th>#</th><th>option</th><th>pick it when</th><th>install</th></tr>
+    <tr><td>1</td><td><strong>CLI</strong> (recommended)</td><td>a Node ≥ 22.6 shell is available</td><td><code>npx @me2em/t2em-cli</code></td></tr>
+    <tr><td>2</td><td>MCP server</td><td>your client speaks MCP; plaintext must never enter the conversation</td><td><code>npm i -g @me2em/t2em-mcp-server</code></td></tr>
+    <tr><td>3</td><td>Python SDK</td><td>a Python ≥ 3.10 sandbox is available</td><td><code>pip install t2em</code></td></tr>
+    <tr><td>4</td><td>Raw HTTP + own crypto</td><td>none of the above — last resort</td><td>nothing (constants in the README protocol section)</td></tr>
+  </table>
+</section>
+
+<section class="card">
+  <p class="section-label">Option 1 — recommended</p>
+  <h2>CLI: one command, no clone</h2>
+<pre><code>npm install -g @me2em/t2em-cli   # provides the t2em command
+t2em pull "&lt;whole-url-including-#key&gt;" --newline
+# or run once without installing:
+npx @me2em/t2em-cli pull "&lt;whole-url-including-#key&gt;"</code></pre>
+  <p>The CLI also does <code>push</code> (Mode A/B), <code>keygen</code> (§8.2 keyfile) and <code>delete</code>. Diagnostics (fingerprints, delete token) go to stderr; plaintext goes to stdout without a trailing newline unless <code>--newline</code> is passed.</p>
+</section>
+
+<section class="card">
+  <p class="section-label">Option 2</p>
+  <h2>MCP server (agents with MCP clients)</h2>
+<pre><code>npm install -g @me2em/t2em-mcp-server   # provides the t2em-mcp command</code></pre>
+  <p>Register it in your MCP client config:</p>
 <pre><code>{
   "mcpServers": {
-    "t2em": {
-      "command": "node",
-      "args": ["/path/to/t2em/packages/mcp-server/dist/main.js"]
-    }
+    "t2em": { "command": "t2em-mcp" }
   }
 }</code></pre>
+  <p>Without a global install: <code>{"command":"npx","args":["-y","@me2em/t2em-mcp-server"]}</code>.</p>
+  <p>Six tools: <code>t2em_keygen</code>, <code>t2em_push</code>, <code>t2em_pull</code> (returns a <code>sec_…</code> handle — the plaintext stays in the in-process vault, never in the conversation), <code>t2em_http_request</code> (SSRF-guarded <code>{{sec_…}}</code> substitution), <code>t2em_wipe_secret</code>, <code>t2em_list_secrets</code>.</p>
+</section>
+
+<section class="card">
+  <p class="section-label">Option 3</p>
+  <h2>Python SDK (PyPI, Python ≥ 3.10)</h2>
+<pre><code>pip install t2em</code></pre>
+<pre><code>from t2em import T2emClient
+
+client = T2emClient("https://t2em.com")
+secret = client.pull_text("&lt;whole-url-including-#key&gt;")   # one GET, decrypts locally (Mode B)
+# Mode A: client.pull_text(url, recipient_privkey=...) — key from a §8.2 keyfile</code></pre>
+  <p>Low-level surface: <code>pack_drop</code> / <code>unpack_drop</code> + <code>validate_envelope</code> for pipelines that fetch the envelope themselves (same one-GET contract). Pushing works symmetrically: <code>client.push(secret=..., ttl=300)</code>, Mode A with <code>recipient_pubkey=...</code>.</p>
+</section>
+
+<section class="card">
+  <p class="section-label">Option 4 — last resort</p>
+  <h2>Raw HTTP + your own crypto</h2>
+  <p>Only when neither npm nor pip is available. Do <strong>not</strong> improvise the key schedule — the constants are frozen (§4.5) and a mistake fails as <code>DECRYPTION_FAILED</code> on an already-consumed drop:</p>
+  <ul>
+    <li>Mode B: AES-256-GCM(key = base64url-decode(fragment), iv = envelope <code>iv</code>, no AAD) over <code>ciphertext</code>.</li>
+    <li>Mode A: X25519(ephemeralPubKey, recipient private) → HKDF-SHA256(shared, salt = eph_pub || recipient_pub, info = <code>me2em/crypto/v1/t2em-drop</code>, 32 bytes) → AES-256-GCM.</li>
+  </ul>
 </section>
 
 <section class="card">
   <p class="section-label">Reference</p>
-  <h2>6. Error codes (branch on codes, never on message text)</h2>
+  <h2>Error codes (branch on codes, never on message text)</h2>
   <table>
     <tr><th>code</th><th>meaning</th></tr>
     <tr><td>UNSUPPORTED_VERSION</td><td>envelope <code>v</code> is not 1</td></tr>
@@ -260,7 +283,7 @@ node packages/cli/dist/main.js pull "&lt;whole-url-including-#key&gt;" --newline
     <tr><td>INVALID_IV</td><td>IV rejected</td></tr>
     <tr><td>DECRYPTION_FAILED</td><td>wrong key or corrupted ciphertext — the drop is already consumed by then; ask for a new link</td></tr>
   </table>
-  <p>HTTP surface: <code>429</code> = rate limited (honor <code>Retry-After</code>, per-IP buckets exist on both create and read); <code>404</code> bodies never distinguish missing/expired/consumed. Protocol reference: <a href="https://github.com/me2em-org/t2em/blob/main/docs/TZ_t2em.md">docs/TZ_t2em.md</a>.</p>
+  <p>HTTP surface: <code>429</code> = rate limited (honor <code>Retry-After</code>, per-IP buckets exist on both create and read); <code>404</code> bodies never distinguish missing/expired/consumed. Full documentation: <a href="https://github.com/me2em-org/t2em/blob/main/README.md">github.com/me2em-org/t2em — README.md</a>.</p>
 </section>
 </main>
 </body>
