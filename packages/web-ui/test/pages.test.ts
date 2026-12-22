@@ -107,8 +107,12 @@ describe('UI assets (CSP discipline)', () => {
 describe('renderAgentsPage (/for-agents, repeat-safe static guide)', () => {
   const html = renderAgentsPage();
 
-  it('teaches the API path and warns about the /s/:id burn trap', () => {
-    expect(html).toContain('api/v1/drop');
+  it('teaches the correct read endpoint and warns about the /s/:id burn trap', () => {
+    expect(html).toContain("'Accept: application/json' https://t2em.com/s/&lt;id&gt;");
+    expect(html).toContain('{"envelope":'); // wrapped wire shape (acc report D4-F6)
+    expect(html).toContain('every</strong> GET consumes the drop');
+    expect(html).toContain('T2EM_BASE_URL'); // alt-host contract (D4-F2)
+    expect(html).toContain('does not write a keyfile'); // D6: vault-only keygen
     expect(html).toContain('burn');
     expect(html).toContain('unpack_drop');
     expect(html).toContain('validate_envelope');

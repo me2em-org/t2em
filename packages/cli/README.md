@@ -19,7 +19,9 @@ npx @t2em/cli pull "<url>"
   **stderr** only.
 - **Exit codes:** `0` success · `1` error · `2` invalid arguments.
 - **Env:** `T2EM_BASE_URL` (default `https://t2em.com`).
-- **Keyfiles:** permission `0600`, `secureWipe` after use.
+- **Keyfiles:** written with permission `0600`, `secureWipe` after use.
+  Reading a wider-permission keyfile warns but proceeds (by design —
+  containers/umask scenarios); `chmod 600` is recommended.
 
 ## Commands
 
@@ -169,7 +171,8 @@ t2em pull "https://t2em.com/s/<id>" --key ./agent.key
 ```
 
 Verify the recipient fingerprint **out-of-band** before sending. Wrong
-key → `DECRYPTION_FAILED`; keyfile without `0600` → refusal/warning;
+key → `DECRYPTION_FAILED`; wider-than-`0600` keyfile permissions →
+warning (the pull continues, by design);
 fingerprint splicing → refusal.
 
 ## Status

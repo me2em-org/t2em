@@ -303,15 +303,21 @@ describe('GET /s/:id (ТЗ §5.3)', () => {
     const read = await app.request(`/s/${created.id}`);
     const missing = await app.request(`/s/550e8400-e29b-41d4-a716-446655440000`);
     const malformed = await app.request(`/s/not-a-uuid`);
+    // The fallback ("no route matched") must not leak route existence
+    // either — same body as the drop-not-found 404 (acc report D2).
+    const noGetOnDrop = await app.request(`/api/v1/drop/${created.id}`);
+    const unknownPath = await app.request('/definitely-not-a-route');
     const bodies: unknown[] = [];
-    for (const res of [read, missing, malformed]) {
+    for (const res of [read, missing, malformed, noGetOnDrop, unknownPath]) {
       expect(res.status).toBe(404);
       const body = (await res.json()) as { error: { code: string } };
       expect(body.error.code).toBe('NOT_FOUND');
       bodies.push(body);
     }
-    // Anti-enumeration (§5.3): identical bodies.
-    expect(bodies[0]).toEqual(bodies[1]);
+    // Anti-enumeration (§5.3): ALL 404 bodies are byte-identical.
+    for (const body of bodies.slice(1)) {
+      expect(body).toEqual(bodies[0]);
+    }
   });
 });
 
@@ -600,7 +606,8 @@ describe('GET /for-agents (static agent guide)', () => {
     expect(res.headers.get('content-type')).toContain('text/html');
     expect(res.headers.get('content-security-policy')).toBe(WEB_UI_CSP);
     const body = await res.text();
-    expect(body).toContain('api/v1/drop');
+    expect(body).toContain("'Accept: application/json' https://t2em.com/s/&lt;id&gt;");
+    expect(body).toContain('{"envelope":'); // wrapped read contract (D4-F6)
     expect(body).not.toContain('<script');
     // repeat-safe: static page, no drop consumption, identical on refetch
     const res2 = await app.request('/for-agents');
