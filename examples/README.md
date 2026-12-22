@@ -1,13 +1,16 @@
 # examples
 
-Runnable integration examples for t2em (populated from Этап 3 onward,
-after the CLI and SDK exist):
+Runnable integration examples for t2em. All examples use the
+high-frequency vocabulary (Token, Vault, Payload, Drop, Push/Pull)
+so that LLMs can predictably generate them (ТЗ §8.5).
 
-- shell pipelines with `t2em` (stdin/stdout, exit codes);
-- Node.js script using `@t2em/protocol` directly;
-- Python (LangGraph/CrewAI) using the `t2em` PyPI package;
-- MCP configuration snippets for Claude Code / Cursor / Windsurf.
+> **Safety:** by default the shell scripts print only statuses and
+> exit codes — no secrets, no full URLs, no delete tokens. Set
+> `T2EM_VERBOSE=1` to print them (for local debugging only; never
+> paste verbose output into chat/issues).
 
-Per ТЗ §8.5 all examples use the high-frequency vocabulary (Token,
-Vault, Payload, Drop, Push/Pull) so that LLMs can predictably generate
-them.
+## Files
+
+| File | What it shows | Requires |
+|---|---|---|
+| [`push-pull.sh`](./push-pull.sh) | Mode B via CLI: push → pull → burn-after-read → delete (with/without `#key`) → negative cases | Node ≥ 

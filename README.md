@@ -120,6 +120,123 @@ t2em delete "https://t2em.com/s/abc123" --token <delete_token>
 
 `--newline` добавляет `\n` после plaintext (для `$(...)`).
 
+### Потоки: что в stdout, что в stderr (важно для скриптов)
+
+`push` **разделяет** полезную нагрузку и диагностику:
+
+| Поток | Содержимое | Зачем |
+|---|---|---|
+| `stdout` | **только URL** `https://t2em.com/s/<id>#<key>` | то, что пайпится/передаётся получателю |
+| `stderr` | `drop <id> expires in <N>s`, `delete token: <token>` | метаданные: ID, TTL, токен удаления |
+
+Это сделано намеренно: `URL=$(echo "s" | t2em push --ttl 120)` должен
+получить **чистый URL**, без мусора. `delete token` — не «ошибка», а
+диагностика; файл `push.err` содержит метаданные, а не ошибки.
+
+```bash
+# Раздельный захват
+echo "s" | t2em push --ttl 120 >/tmp/url.txt 2>/tmp/meta.txt
+URL=$(cat /tmp/url.txt)
+TOKEN=$(sed -n 's/^delete token: //p' /tmp/meta.txt)
+
+# Только URL (диагностика отброшена)
+URL=$(echo "s" | t2em push --ttl 120 2>/dev/null)
+
+# Только диагностика (URL отброшен)
+echo "s" | t2em push --ttl 120 >/dev/null
+```
+
+### Почему секрет — через stdin, а не `--token s`
+
+Секрет в аргументах командной строки виден в `ps aux`, `/proc/<pid>/cmdline`,
+истории shell, логах CI/EDR и `set -x`-трассировке. Поэтому ТЗ §8.2
+запрещает `--secret`, и `--token s` был бы тем же самым путём под другим
+именем. `stdin` — стандартный UNIX-канал: работает с `echo`, `printf`,
+`cat file`, `pass show`, пайпами, here-doc, process substitution и
+бинарными/многострочными секретами (argv не может содержать NUL).
+
+```bash
+cat secret.txt | t2em push --ttl 120
+printf '%s' "$SECRET" | t2em push --ttl 120
+pass show foo/bar | t2em push --ttl 120
+t2em push --ttl 120 < secret.bin
+```
+
+### `T2EM_BASE_URL`: корректный синтаксис
+
+`T2EM_BASE_URL=...` **отдельной командой** (без `export`) в окружение
+следующей команды не попадает. Используйте префикс команды или `export`:
+
+```bash
+# правильно: префикс для одной команды
+T2EM_BASE_URL=http://localhost:8787 t2em push --ttl 120
+
+# правильно: export на сессию
+export T2EM_BASE_URL=http://localhost:8787
+t2em push --ttl 120
+
+# неправильно: переменная потеряется
+T2EM_BASE_URL=http://localhost:8787
+t2em push --ttl 120          # уйдёт на дефолтный https://t2em.com
+```
+
+Важно: `T2EM_BASE_URL` влияет на **транспорт** (куда уходит запрос), но
+**не на форму `url` в ответе** — relay по контракту (§5) всегда
+возвращает канонический `https://t2em.com/s/<id>`, даже при POST на
+`workers.dev`/localhost. Это by design, не баг.
+
+### `delete`: URL без `#key`
+
+`delete` принимает URL **без фрагмента** (как в документации):
+
+```bash
+t2em delete "https://t2em.com/s/abc123" --token <delete_token>   # ✅
+t2em delete "https://t2em.com/s/abc123#xyz789" --token <token>   # ❌ 403 Invalid delete token
+```
+
+Фрагмент `#…` по RFC 3986 не уходит на сервер; CLI при разборе URL с
+фрагментом искажает запрос, и relay отвечает `403`. Передавайте URL без
+`#key` (ключ для `delete` не нужен). Для `pull`, наоборот, нужен полный
+URL с `#key`.
+
+### Частые ошибки
+
+| Симптом | Причина | Решение |
+|---|---|---|
+| `url must point to a drop: https://<host>/s/<id>[#<key>]` | в `pull` передан ID или delete-token, а не URL | передать полный URL `https://t2em.com/s/<id>#<key>` |
+| `drop not found, expired or already consumed` | drop прочитан / истёк TTL / не существовал (тело 404 одинаково — anti-enumeration) | создать новый drop |
+| `403 Invalid delete token` | `delete` с `#key` в URL, либо неверный токен | URL без `#key`; сверить токен из stderr `push` |
+| `--ttl must be an integer 60..900` | TTL вне диапазона | 60–900 |
+| `DECRYPTION_FAILED` | неверный ключ / повреждён ciphertext; drop уже сожжён | запросить новую ссылку |
+| `MALFORMED` | конверт открыт «чужим» режимом (Mode A конверт через Mode B и наоборот) | использовать соответствующий режим |
+
+### Рецепты для скриптов
+
+```bash
+# 1. Создать drop и сохранить URL + токен раздельно
+echo "s" | t2em push --ttl 120 >/tmp/url.txt 2>/tmp/meta.txt
+URL=$(cat /tmp/url.txt)
+TOKEN=$(sed -n 's/^delete token: //p' /tmp/meta.txt)
+
+# 2. Прочитать и сразу использовать (без \n в конце — точные байты)
+SECRET=$(t2em pull "$URL")
+printf '%s' "$SECRET" | some-tool
+
+# 3. Прочитать с \n (для терминала/построчных инструментов)
+t2em pull "$URL" --newline
+
+# 4. Досрочно удалить (если не прочитали)
+t2em delete "https://t2em.com/s/<id>" --token "$TOKEN"
+
+# 5. Проверить, что drop сожжён (ожидается exit 1 и 404-текст)
+t2em pull "$URL" ; echo "exit=$?"
+
+# 6. Локальный relay
+T2EM_BASE_URL=http://localhost:8787 t2em push --ttl 120
+```
+
+---
+
 ## Python SDK
 
 Только PyCA `cryptography` как крипто-зависимость; сеть — stdlib
@@ -146,6 +263,28 @@ client.delete(drop.id, drop.delete_token)
 `validate_envelope` — для пайплайнов, забирающих конверт сами.
 Конверт, открытый «чужим» режимом, отклоняется (`MALFORMED`).
 
+### Python: обработка ошибок по кодам
+
+```python
+from t2em import T2emClient
+from t2em.errors import T2emError  # код в e.code, не в тексте
+
+client = T2emClient("https://t2em.com")
+try:
+    secret = client.pull_text(url)
+except T2emError as e:
+    if e.code == "DECRYPTION_FAILED":
+        ...  # неверный ключ / drop уже сожжён — запросить новую ссылку
+    elif e.code == "MALFORMED":
+        ...  # не тот режим / битый конверт
+    else:
+        raise
+```
+
+Ветвиться нужно по `code`, а не по тексту сообщения (§4.5).
+
+---
+
 ## MCP-сервер
 
 ```bash
@@ -169,6 +308,15 @@ npm install -g @t2em/mcp
 vault'е и не попадает в диалог), `t2em_http_request` (SSRF-guard,
 подстановка `{{sec_…}}` в заголовки/тело), `t2em_wipe_secret`,
 `t2em_list_secrets`.
+
+Типовой поток для агента:
+
+1. `t2em_pull` с полным URL → получаете `sec_…` (plaintext не в чате).
+2. `t2em_http_request` с `{{sec_…}}` в заголовке/теле → секрет подставляется
+   только в исходящий запрос.
+3. `t2em_wipe_secret` → затираете хэндл после использования.
+
+---
 
 ## Протокол (конверт v1)
 
@@ -198,12 +346,56 @@ burn_after_reading}` → `201 {id, url, expires_in, delete_token}`;
 (`UNSUPPORTED_VERSION` / `MALFORMED` / `INVALID_LENGTH` /
 `INVALID_IV` / `DECRYPTION_FAILED`); ветвь по коду, не по тексту.
 
+### Raw HTTP: примеры
+
+```bash
+# Создать drop (конверт уже зашифрован локально)
+curl -s -X POST https://t2em.com/api/v1/drop \
+  -H 'content-type: application/json' \
+  -d '{"envelope":{"v":1,"mode":"sym","ciphertext":"…","iv":"…"},"ttl":120,"burn_after_reading":true}'
+# → 201 {"id":"…","url":"https://t2em.com/s/…","expires_in":120,"delete_token":"…"}
+
+# Забрать конверт (сжигает drop; ровно один GET)
+curl -s https://t2em.com/api/v1/drop/<id>
+# → 200 {"v":1,"mode":"sym","ciphertext":"…","iv":"…"}
+
+# Досрочно удалить
+curl -i -X DELETE https://t2em.com/api/v1/drop/<id> \
+  -H 'x-delete-token: <delete_token>'
+# → 200/204
+
+# Проверить burn-after-read (ожидается 404, тело то же, что «нет/истёк»)
+curl -s -o /dev/null -w '%{http_code}\n' https://t2em.com/api/v1/drop/<id>
+```
+
 **Keyfile §8.2:** `version/type/privateKey/publicKey/createdAt/
 fingerprint(16)`, права `0600`, `secureWipe` после загрузки;
 fingerprint самоверифицируется (сплайсинг → отказ); legacy-формат
 читается. Валидация одна на всех клиентов: `parseKeyFileJson` в
 `@t2em/protocol`. Тест-векторы: `vectors/t2em-drop.v1.json`
 (25 векторов, бит-в-бит TS↔Python).
+
+### Mode A end-to-end (CLI)
+
+```bash
+# Получатель: сгенерировать keyfile (0600) и отдать публичный ключ/fingerprint
+t2em keygen --out ./agent.key
+# → fingerprint (16 b64u) в stderr; публичный ключ — в keyfile
+
+# Отправитель: зашифровать под публичный ключ получателя
+echo "secret" | t2em push --to <recipient_pubkey> --ttl 300
+# → URL без #key в stdout; fingerprint в stderr
+
+# Получатель: забрать и расшифровать своим приватным ключом
+t2em pull "https://t2em.com/s/<id>" --key ./agent.key
+# → plaintext в stdout
+```
+
+Сверьте fingerprint получателя **вне канала** до отправки. Чужой ключ →
+`DECRYPTION_FAILED`; keyfile без прав `0600` → отказ/предупреждение;
+сплайсинг fingerprint → отказ.
+
+---
 
 ## Self-hosting relay
 
@@ -216,6 +408,13 @@ RAM-only адаптер для разработки. Тела запросов, 
 логируются (zero-logging, ТЗ §6). Детали —
 `packages/relay-server/README.md`.
 
+```bash
+# Проверить локальный relay через CLI
+T2EM_BASE_URL=http://localhost:8787 t2em push --ttl 120
+```
+
+---
+
 ## Модель безопасности
 
 1. Шифрование локально; ключи не покидают клиента (Mode B —
@@ -226,6 +425,21 @@ RAM-only адаптер для разработки. Тела запросов, 
    встраивается как `application/json` с экранированием `</script>`.
 5. Все секретные буферы затираются двухпроходно (`secureWipe`) —
    mitigация, не гарантия.
+
+### Что важно помнить
+
+- **URL с `#key` (Mode B) — это и есть секрет.** Он остаётся в истории
+  браузера/мессенджера/чата. Передавайте по каналу, который вы
+  контролируете, и помните: кто получил ссылку целиком — получил ключ.
+- **`delete_token` — чувствителен** (досрочное уничтожение). Храните
+  отдельно от URL.
+- **`#key` не уходит на сервер** (RFC 3986), но уходит в Referer? Нет —
+  фрагмент не отправляется и в Referer. Проверяйте, что канал не
+  переписывает URL (некоторые мессенджеры режут `#…`).
+- **Mode A** снимает риск утечки ключа через канал, но требует
+  внеканальной сверки fingerprint и хранения keyfile (`0600`).
+
+---
 
 ## Структура монорепозитория (ТЗ §3.3)
 
