@@ -193,11 +193,11 @@ export function renderAgentsPage(): string {
 <section class="card">
   <p class="section-label">Common — shared by every option below</p>
   <h2>1. Fetch the envelope (exactly one GET)</h2>
-<pre><code>curl -s https://t2em.com/api/v1/drop/&lt;id&gt;
-# → 200 JSON: {"v":1,"mode":"sym","ciphertext":"…","iv":"…"}   (Mode B)
-#              {"v":1,"mode":"x25519","ciphertext":"…","iv":"…","ephemeralPubKey":"…"}   (Mode A)
+<pre><code>curl -s -H 'Accept: application/json' https://t2em.com/s/&lt;id&gt;
+# → 200 JSON: {"envelope":{"v":1,"mode":"sym","ciphertext":"…","iv":"…"}}   (Mode B)
+#              {"envelope":{"v":1,"mode":"x25519","ciphertext":"…","iv":"…","ephemeralPubKey":"…"}}   (Mode A)
 # → 404 after: already read / expired / never existed (identical body — anti-enumeration)</code></pre>
-  <p>Fetch only when ready to decrypt — the GET consumes the drop. The relay stores exactly this JSON and nothing else (no plaintext, keys or metadata); all string fields are base64url without padding (RFC 4648 §5).</p>
+  <p>Fetch only when ready to decrypt — <strong>every</strong> GET consumes the drop. The envelope is wrapped: the response is <code>{"envelope":{…}}</code> and the fields below live inside that <code>envelope</code> object. The relay stores exactly this JSON and nothing else (no plaintext, keys or metadata); all string fields are base64url without padding (RFC 4648 §5).</p>
   <table>
     <tr><th>field</th><th>type</th><th>meaning</th></tr>
     <tr><td><code>v</code></td><td>number</td><td>protocol version, always <code>1</code> (anything else → <code>UNSUPPORTED_VERSION</code>)</td></tr>
@@ -233,7 +233,7 @@ export function renderAgentsPage(): string {
 t2em pull "&lt;whole-url-including-#key&gt;" --newline
 # or run once without installing:
 npx @t2em/cli pull "&lt;whole-url-including-#key&gt;"</code></pre>
-  <p>The CLI also does <code>push</code> (Mode A/B), <code>keygen</code> (§8.2 keyfile) and <code>delete</code>. Diagnostics (fingerprints, delete token) go to stderr; plaintext goes to stdout without a trailing newline unless <code>--newline</code> is passed.</p>
+  <p>The CLI also does <code>push</code> (Mode A/B), <code>keygen</code> (§8.2 keyfile) and <code>delete</code> — delete takes the whole url (with or without the <code>#key</code>; the fragment is ignored) plus <code>--token &lt;delete-token&gt;</code>. Diagnostics (fingerprints, delete token) go to stderr; plaintext goes to stdout without a trailing newline unless <code>--newline</code> is passed.</p>
 </section>
 
 <section class="card">
@@ -247,7 +247,7 @@ npx @t2em/cli pull "&lt;whole-url-including-#key&gt;"</code></pre>
   }
 }</code></pre>
   <p>Without a global install: <code>{"command":"npx","args":["-y","@t2em/mcp"]}</code>.</p>
-  <p>Six tools: <code>t2em_keygen</code>, <code>t2em_push</code>, <code>t2em_pull</code> (returns a <code>sec_…</code> handle — the plaintext stays in the in-process vault, never in the conversation), <code>t2em_http_request</code> (SSRF-guarded <code>{{sec_…}}</code> substitution), <code>t2em_wipe_secret</code>, <code>t2em_list_secrets</code>.</p>
+  <p>Six tools: <code>t2em_keygen</code>, <code>t2em_push</code>, <code>t2em_pull</code> (returns a <code>sec_…</code> handle — the plaintext stays in the in-process vault, never in the conversation), <code>t2em_http_request</code> (SSRF-guarded <code>{{sec_…}}</code> substitution), <code>t2em_wipe_secret</code>, <code>t2em_list_secrets</code>. Note: <code>t2em_keygen</code> keeps the private key in the in-process vault — it does not write a keyfile to disk; for a §8.2 keyfile use the CLI <code>keygen</code>.</p>
 </section>
 
 <section class="card">
@@ -270,6 +270,7 @@ secret = client.pull_text("&lt;whole-url-including-#key&gt;")   # one GET, decry
     <li>Mode B: AES-256-GCM(key = base64url-decode(fragment), iv = envelope <code>iv</code>, no AAD) over <code>ciphertext</code>.</li>
     <li>Mode A: X25519(ephemeralPubKey, recipient private) → HKDF-SHA256(shared, salt = eph_pub || recipient_pub, info = <code>me2em/crypto/v1/t2em-drop</code>, 32 bytes) → AES-256-GCM.</li>
   </ul>
+  <p>Mirror or self-hosted relay: point your client at its origin — CLI and MCP read the <code>T2EM_BASE_URL</code> env var, the Python SDK takes it as <code>T2emClient("&lt;origin&gt;")</code>. The <code>url</code> in the create response is always the canonical <code>https://t2em.com/s/&lt;id&gt;</code> (§5.1), no matter which base url you POST to.</p>
 </section>
 
 <section class="card">

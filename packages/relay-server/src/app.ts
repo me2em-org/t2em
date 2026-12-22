@@ -418,7 +418,9 @@ export function createApp(deps: AppDeps): Hono {
     }),
   );
 
-  app.notFound((c) => apiError(c, 404, 'NOT_FOUND', 'Unknown route'));
+  // §5.3 anti-enumeration: the fallback 404 must be byte-identical to the
+  // drop-not-found 404 — message text must not leak which paths are routes.
+  app.notFound((c) => notFound(c));
 
   // Zero-logging: report the failure class, never request bodies.
   app.onError((err, c) => {
