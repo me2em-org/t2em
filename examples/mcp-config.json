@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "t2em": {
+      "command": "npx",
+      "args": ["-y", "@t2em/mcp"]
+    }
+  }
+}
