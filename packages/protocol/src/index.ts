@@ -90,3 +90,9 @@ export * from './pack.js';
 
 export * from './keyfile.js';
 export * from './error-surface.js';
+
+// ---------------------------------------------------------------------------
+// Sender — live-clipboard rooms (Sender ТЗ, M1)
+// ---------------------------------------------------------------------------
+
+export * from './sender.js';

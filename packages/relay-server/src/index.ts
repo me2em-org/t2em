@@ -16,3 +16,12 @@ export {
   type DropId,
   type RelayStorage,
 } from './storage/types.js';
+export {
+  SenderRoomCore,
+  sanitizeName,
+  type RoomExpiry,
+  type SenderHistoryRecord,
+  type SenderMemberRecord,
+  type SenderRoomErrorCode,
+} from './sender/room-core.js';
+export type { SenderBackend } from './app.js';

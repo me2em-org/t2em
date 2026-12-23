@@ -28,6 +28,8 @@ import {
   type EnvelopeValidationError,
   b64uEncode,
   encodeUtf8,
+  generateRoomCode,
+  normalizeRoomCode,
   safeJsonParse,
   sha256Hex,
   validateEnvelope,
@@ -41,6 +43,8 @@ import {
   renderHomePage,
   renderNotFoundPage,
   renderOpenPage,
+  renderSenderEntryPage,
+  renderSenderRoomPage,
 } from '@t2em/web-ui';
 
 export interface AppDeps {
@@ -80,6 +84,24 @@ export interface AppDeps {
    * never stored or logged in plaintext (§6.3).
    */
   getClientIp?: (c: Context) => string;
+  /**
+   * Sender room backend (Sender ТЗ §5) — WS upgrade routing and room
+   * allocation live in a Durable Object on Workers. `undefined` (e.g.
+   * the self-hosted Node entry) degrades every /sender route to 501
+   * NOT_IMPLEMENTED instead of half-working.
+   */
+  sender?: SenderBackend;
+  /** Sender: POST /sender/api/create limit per IP — minute window (default 10/min). */
+  rateLimitSenderPerMinute?: number;
+}
+
+/**
+ * Sender room backend (Sender ТЗ §5): the worker implements it with a
+ * Durable Object namespace; tests use in-memory fakes.
+ */
+export interface SenderBackend {
+  /** Allocate the room code; returns false when the code already exists. */
+  createRoom(code: string): Promise<boolean>;
 }
 
 const DEFAULT_PUBLIC_ORIGIN = 'https://t2em.com';
@@ -87,6 +109,7 @@ const DEFAULT_RATE_LIMIT_DROP_PER_MINUTE = 30;
 const DEFAULT_RATE_LIMIT_DROP_PER_HOUR = 100;
 const DEFAULT_RATE_LIMIT_FETCH_PER_MINUTE = 60;
 const DEFAULT_RATE_LIMIT_DELETE_PER_MINUTE = 60;
+const DEFAULT_RATE_LIMIT_SENDER_PER_MINUTE = 10;
 const DEFAULT_MAX_ENVELOPE_FIELDS = 10;
 const DEFAULT_GLOBAL_ACTIVE_DROPS_LIMIT = 1_000_000;
 const DEFAULT_MAX_PAYLOAD_BYTES = 65536; // 64 KB (§5.1)
@@ -134,6 +157,7 @@ export function createApp(deps: AppDeps): Hono {
     rateLimitDropPerHour = DEFAULT_RATE_LIMIT_DROP_PER_HOUR,
     rateLimitFetchPerMinute = DEFAULT_RATE_LIMIT_FETCH_PER_MINUTE,
     rateLimitDeletePerMinute = DEFAULT_RATE_LIMIT_DELETE_PER_MINUTE,
+    rateLimitSenderPerMinute = DEFAULT_RATE_LIMIT_SENDER_PER_MINUTE,
     maxEnvelopeFields = DEFAULT_MAX_ENVELOPE_FIELDS,
     globalActiveDropsLimit = DEFAULT_GLOBAL_ACTIVE_DROPS_LIMIT,
     maxPayloadBytes = DEFAULT_MAX_PAYLOAD_BYTES,
@@ -141,6 +165,7 @@ export function createApp(deps: AppDeps): Hono {
     genId = () => crypto.randomUUID(),
     genDeleteToken = async () => b64uEncode(randomBytes(32)),
     getClientIp = defaultClientIp,
+    sender,
   } = deps;
 
   const app = new Hono();
@@ -168,7 +193,7 @@ export function createApp(deps: AppDeps): Hono {
   const notFound = (c: Context): Response => apiError(c, 404, 'NOT_FOUND', 'Not found');
 
   /** Which API endpoint family a request belongs to (§5.1 buckets). */
-  type RateLimitEndpoint = 'drop' | 'fetch' | 'delete';
+  type RateLimitEndpoint = 'drop' | 'fetch' | 'delete' | 'sender';
 
   const RATE_LIMIT_CONFIG: Record<
     RateLimitEndpoint,
@@ -177,6 +202,7 @@ export function createApp(deps: AppDeps): Hono {
     drop: { minute: rateLimitDropPerMinute, hour: rateLimitDropPerHour, tag: 'post' },
     fetch: { minute: rateLimitFetchPerMinute, tag: 'get' },
     delete: { minute: rateLimitDeletePerMinute, tag: 'del' },
+    sender: { minute: rateLimitSenderPerMinute, tag: 'sender' },
   };
 
   /**
@@ -383,6 +409,56 @@ export function createApp(deps: AppDeps): Hono {
     // Idempotent by design: deleting an already-read (burned) drop
     // still clears delete:{id} and reports success (§5.4).
     return c.json({ deleted: true });
+  });
+
+  // -- Sender rooms (Sender ТЗ, M1) --------------------------------------------
+  //
+  // The room pages and the create API live here; the WebSocket upgrade
+  // (`/sender/ws`) is routed to the Durable Object by the worker entry
+  // BEFORE this app (a Hono handler cannot own a Workers 101 response).
+  // Without a backend (self-hosted Node) every sender route degrades
+  // to 501 NOT_IMPLEMENTED — no half-working surface.
+
+  const requireSender = (): SenderBackend => {
+    if (!sender) throw new Error('NOT_IMPLEMENTED: sender backend is not wired in this deployment');
+    return sender;
+  };
+
+  /**
+   * POST /sender/api/create — allocate a room code. Codes are random
+   * (6-char Crockford base32); on the (1 − 1/2³⁰)ⁿ collision the
+   * create op returns false and the loop retries (Sender ТЗ §3).
+   */
+  app.post('/sender/api/create', async (c) => {
+    const backend = requireSender();
+    const limited = await enforceRateLimit(c, 'sender');
+    if (limited) return limited;
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = generateRoomCode();
+      if (await backend.createRoom(code)) {
+        return c.json({ code, url: `${publicOrigin}/sender/${code}` }, 201);
+      }
+    }
+    return apiError(c, 503, 'GLOBAL_LIMIT_EXCEEDED', 'Could not allocate a room code');
+  });
+
+  /** GET /sender — entry screen: create a room or join by code. */
+  app.get('/sender', (c) => {
+    requireSender();
+    c.header('Content-Security-Policy', WEB_UI_CSP);
+    return c.html(renderSenderEntryPage());
+  });
+
+  /**
+   * GET /sender/:code — room screen. A malformed code renders the
+   * entry page (rooms are join-or-create, no other 404 surface).
+   */
+  app.get('/sender/:code', (c) => {
+    requireSender();
+    const code = normalizeRoomCode(c.req.param('code') ?? '');
+    c.header('Content-Security-Policy', WEB_UI_CSP);
+    return c.html(code ? renderSenderRoomPage(code) : renderSenderEntryPage());
   });
 
   // -- Этап 1D embedded Web UI (§3.2, §5.3, §7.1) -------------------------------

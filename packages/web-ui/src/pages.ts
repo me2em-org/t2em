@@ -86,6 +86,12 @@ export function renderHomePage(): string {
     <button type="button" class="ghost" id="copy-token">Copy token</button>
   </div>
 </section>
+<section id="sender-panel" class="card">
+  <p class="section-label">Sender</p>
+  <h2>Live clipboard between your devices</h2>
+  <p class="note">End-to-end encrypted room: paste on one device and it appears on all the others instantly. Same blind relay — the room code is public, the content is not.</p>
+  <a class="sender-open" href="/sender">Open Sender</a>
+</section>
 </main>
 <footer>
   <p class="note">t2em is a blind relay: request bodies, IPs and user agents are never logged; drops die on first read or on expiry.</p>
@@ -125,6 +131,90 @@ export function renderOpenPage(envelope: Envelope): string {
 </footer>
 <script type="application/json" id="t2em-envelope">${embedded}</script>
 <script src="/ui.js"></script>
+</body>
+</html>
+`;
+}
+
+/**
+ * `GET /sender` — entry screen: create a room or join by a hand-typed
+ * code (Sender ТЗ §6). Static HTML; the logic ships as `/sender.js`.
+ */
+export function renderSenderEntryPage(): string {
+  return `${head('t2em — Sender')}
+<body data-page="sender-entry">
+<div class="site-header">
+  <h1><a href="/">t2em</a></h1>
+  <p class="tagline">Sender — live clipboard between your devices.</p>
+</div>
+<main>
+<section class="card">
+  <p class="section-label">Sender</p>
+  <h2>New room</h2>
+  <p class="note">An end-to-end encrypted room on the blind relay: paste on one device and it appears on all the others instantly. The room code is public routing metadata; the content keys come from pairwise ECDH of device keys and never touch the server.</p>
+  <button type="button" id="sender-create">Create room</button>
+  <p class="note" style="margin-top:.5rem">Rooms hold up to 8 devices and die 2 hours after everyone leaves (24 h hard cap).</p>
+</section>
+<section class="card">
+  <h2>Join a room</h2>
+  <label for="sender-code">Room code — 6 characters, typed by hand</label>
+  <input type="text" id="sender-code" class="sender-code-input" maxlength="12" placeholder="7F2K9M" autocomplete="off" spellcheck="false">
+  <button type="button" id="sender-join">Join</button>
+  <p id="sender-entry-error" class="error" hidden></p>
+  <p class="note">Codes use digits and letters without I, L, O, U — type what you see. Links and QR codes prefill the code automatically.</p>
+</section>
+<noscript><p class="error">JavaScript is required: encryption happens locally in your browser.</p></noscript>
+</main>
+<footer>
+  <p class="note">t2em Sender: the relay stores ciphertext and public keys only — never plaintext, never keys.</p>
+</footer>
+<script src="/sender.js"></script>
+</body>
+</html>
+`;
+}
+
+/**
+ * `GET /sender/:code` — room screen (Sender ТЗ §6). The code was
+ * normalized by the relay before rendering; it is public metadata.
+ */
+export function renderSenderRoomPage(code: string): string {
+  return `${head('t2em — Sender room')}
+<body data-page="sender-room" data-code="${code}">
+<div class="site-header">
+  <h1><a href="/">t2em</a></h1>
+  <p class="tagline">Sender — room <span class="room-code">${code}</span></p>
+</div>
+<main>
+<section class="card">
+  <div class="row">
+    <span class="status-dot" id="sender-status" title="Connecting…"></span>
+    <button type="button" class="ghost" id="sender-copy-link">Copy link</button>
+    <button type="button" class="ghost" id="sender-name">Device</button>
+    <button type="button" class="ghost" id="sender-leave">Leave</button>
+  </div>
+  <div class="chips" id="sender-members"></div>
+  <p class="note" id="sender-sas">Room check: —</p>
+  <p class="note">Compare the room check string with other members out-of-band to rule out key substitution. It is optional and changes as devices join.</p>
+</section>
+<section class="card">
+  <div class="feed" id="sender-feed"></div>
+  <label for="sender-composer">Compose — or just press Ctrl+V anywhere on this page</label>
+  <textarea id="sender-composer" placeholder="Paste or type, then send…"></textarea>
+  <button type="button" id="sender-send">Send to room</button>
+  <p id="sender-room-error" class="error" hidden></p>
+</section>
+<section class="card" id="sender-expired" hidden>
+  <h2>Room expired</h2>
+  <p>This room has reached the end of its life (2 hours after everyone left, or the 24-hour cap). Create a new one and share the new code.</p>
+  <p><a href="/sender">Open a new room</a></p>
+</section>
+<noscript><p class="error">JavaScript is required: encryption happens locally in your browser.</p></noscript>
+</main>
+<footer>
+  <p class="note">Click a card to copy it. Click your device name to rename it. Nothing here is stored in plaintext anywhere.</p>
+</footer>
+<script src="/sender.js"></script>
 </body>
 </html>
 `;

@@ -28,6 +28,14 @@ describe('renderHomePage (ТЗ §7.1)', () => {
     expect(html).toContain('<button type="submit" id="create-btn" disabled>');
   });
 
+  it('carries the Sender panel after the Drop created section (Sender ТЗ §1)', () => {
+    const resultAt = html.indexOf('<section id="result"');
+    const senderAt = html.indexOf('<section id="sender-panel"');
+    expect(senderAt).toBeGreaterThan(resultAt);
+    expect(senderAt).toBeGreaterThan(-1);
+    expect(html).toContain('<a class="sender-open" href="/sender">Open Sender</a>');
+  });
+
   it('references only self assets, never inline executable script', () => {
     expect(html).toContain('<link rel="stylesheet" href="/ui.css">');
     expect(html).toContain('<script src="/ui.js"></script>');
@@ -79,13 +87,16 @@ describe('renderNotFoundPage (§5.3 anti-enumeration)', () => {
 });
 
 describe('UI assets (CSP discipline)', () => {
-  it('serves the two same-origin files with exact content types', () => {
-    expect(UI_ASSETS).toHaveLength(2);
-    const [js, css] = UI_ASSETS;
+  it('serves the three same-origin files with exact content types', () => {
+    expect(UI_ASSETS).toHaveLength(3);
+    const [js, css, sender] = UI_ASSETS;
     expect(js.path).toBe('/ui.js');
     expect(js.contentType).toBe('text/javascript; charset=utf-8');
     expect(css.path).toBe('/ui.css');
     expect(css.contentType).toBe('text/css; charset=utf-8');
+    expect(sender.path).toBe('/sender.js'); // Sender ТЗ §6
+    expect(sender.contentType).toBe('text/javascript; charset=utf-8');
+    expect(sender.body.length).toBeGreaterThan(10_000); // bundled client, not a stub
   });
 
   it('client JS parses as valid script source', () => {

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { WEB_UI_CSP, WEB_UI_ROUTES, WEB_UI_VERSION } from '../src/index.js';
 
 describe('web-ui asset contract', () => {
-  it('serves only the root and drop pages', () => {
-    expect(WEB_UI_ROUTES).toEqual(['/', '/s/:id']);
+  it('serves the root, drop and sender pages', () => {
+    expect(WEB_UI_ROUTES).toEqual(['/', '/s/:id', '/sender', '/sender/:code']);
   });
 
   it('ships a deny-by-default CSP', () => {
