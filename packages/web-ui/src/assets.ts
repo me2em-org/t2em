@@ -12,6 +12,8 @@
  * 12B IV, no AAD — verified by test/client-crypto.test.ts).
  */
 
+import { SENDER_JS } from './sender-js.generated.js';
+
 export interface UiAsset {
   /** Same-origin path served by the relay. */
   path: string;
@@ -211,6 +213,77 @@ ul { padding-left: 1.2rem; }
 ::-webkit-scrollbar-thumb { background: hsl(var(--foreground) / .15); border-radius: 10px; }
 ::-webkit-scrollbar-thumb:hover { background: hsl(var(--foreground) / .3); }
 [hidden] { display: none !important; }
+/* ---- Sender (live clipboard rooms, Sender ТЗ §6) ---- */
+.sender-open {
+  display: inline-block;
+  font-weight: 600;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  border-radius: .5rem;
+  padding: .55rem 1.2rem;
+  text-decoration: none;
+  box-shadow: 0 4px 16px -6px hsl(var(--primary) / .4);
+}
+.sender-open:hover { background: hsl(var(--primary) / .9); text-decoration: none; }
+.sender-code-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.4rem;
+  letter-spacing: .35em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.room-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: .25em;
+}
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .5rem 0; }
+.chip {
+  display: inline-block;
+  font-size: .8rem;
+  font-weight: 600;
+  border: 1.5px solid hsl(var(--border));
+  border-radius: 999px;
+  padding: .2rem .7rem;
+  background: hsl(var(--card));
+}
+.chip-muted { color: hsl(var(--muted-foreground)); border-style: dashed; }
+.status-dot {
+  display: inline-block;
+  width: .7rem;
+  height: .7rem;
+  border-radius: 50%;
+  background: hsl(var(--muted-foreground));
+  vertical-align: middle;
+}
+.status-online { background: hsl(120 55% 45%); }
+.status-connecting, .status-reconnecting { background: hsl(38 90% 55%); }
+.status-dead { background: hsl(var(--destructive)); }
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  max-height: 26rem;
+  overflow-y: auto;
+  margin: .6rem 0;
+}
+.feed-card {
+  background: hsl(var(--muted));
+  border: 1px solid hsl(var(--border));
+  border-radius: 1rem;
+  padding: .6rem .9rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.feed-card:hover { border-color: hsl(var(--ring) / .5); }
+.feed-card-own { border-color: hsl(var(--primary) / .45); }
+.feed-card-locked { cursor: default; opacity: .7; }
+.feed-head { display: flex; justify-content: space-between; gap: .6rem; font-size: .75rem; }
+.feed-author { font-weight: 700; }
+.feed-time { color: hsl(var(--muted-foreground)); }
+.feed-text { white-space: pre-wrap; font-size: .95rem; margin-top: .15rem; }
+.feed-system { text-align: center; color: hsl(var(--muted-foreground)); font-size: .8rem; }
 `;
 
 export const UI_JS = `(function () {
@@ -427,4 +500,5 @@ export const UI_JS = `(function () {
 export const UI_ASSETS: readonly UiAsset[] = [
   { path: '/ui.js', contentType: 'text/javascript; charset=utf-8', body: UI_JS },
   { path: '/ui.css', contentType: 'text/css; charset=utf-8', body: UI_CSS },
+  { path: '/sender.js', contentType: 'text/javascript; charset=utf-8', body: SENDER_JS },
 ];

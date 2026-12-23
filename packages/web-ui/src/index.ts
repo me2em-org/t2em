@@ -11,7 +11,10 @@ export * from './pages.js';
 export const WEB_UI_VERSION = '0.1.0';
 
 /** HTTP routes served by the relay that render this UI (ТЗ §5, §8.1). */
-export const WEB_UI_ROUTES = ['/', '/s/:id'] as const;
+export const WEB_UI_ROUTES = ['/', '/s/:id', '/sender', '/sender/:code'] as const;
+
+/** Same-origin asset path of the Sender client bundle (Sender ТЗ §6). */
+export const SENDER_ASSET_PATH = '/sender.js';
 
 /**
  * Minimal CSP for the embedded UI pages (ТЗ §3.1: security headers).

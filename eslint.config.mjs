@@ -10,6 +10,7 @@
  */
 import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
+import globals from 'globals';
 
 export default tseslint.config(
   {
@@ -28,6 +29,15 @@ export default tseslint.config(
 
   eslint.configs.recommended,
   tseslint.configs.recommended,
+
+  {
+    // Node-side build/dev scripts (bundle generation, smoke tests) run
+    // on plain Node — grant the Node + browser globals the runtime has.
+    files: ['**/scripts/**/*.mjs'],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
+    },
+  },
 
   {
     files: ['**/*.ts'],
