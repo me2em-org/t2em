@@ -8,10 +8,13 @@
  * every present member re-wraps the last SENDER_REWRAP_DEPTH entries
  * for the newcomer, and each arriving rewrap decrypts one entry.
  */
-import { SENDER_REWRAP_DEPTH, type SenderEnvelope, type SenderMember } from '@t2em/protocol';
+import { SENDER_REWRAP_DEPTH, normalizeRoomCode, type SenderEnvelope, type SenderMember } from '@t2em/protocol';
 import { loadIdentity, saveIdentityName, type DeviceIdentity } from './identity.js';
 import { RoomCrypto } from './roomcrypto.js';
 import { RoomClient, type RoomHandlers } from './wsclient.js';
+
+/** Local literal regex — CodeQL barrier (cannot rely on imported isRoomCode). */
+const ROOM_CODE_RE = /^[0-9A-HJKMNP-TV-Z]{6}$/;
 
 interface FeedEntry {
   seq: number;
@@ -72,6 +75,12 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 export function initRoom(code: string): void {
+  const safeCode = ROOM_CODE_RE.test(code) ? code : normalizeRoomCode(code);
+  if (!safeCode || !ROOM_CODE_RE.test(safeCode)) {
+    location.assign('/sender');
+    return;
+  }
+
   const feedEl = byId('sender-feed');
   const membersEl = byId('sender-members');
   const statusEl = byId('sender-status');
@@ -289,8 +298,8 @@ export function initRoom(code: string): void {
   void loadIdentity().then((id) => {
     identity = id;
     ownName = id.name;
-    crypto = new RoomCrypto(id.handle, id.deviceId, code);
-    client = new RoomClient(code, id, handlers);
+    crypto = new RoomCrypto(id.handle, id.deviceId, safeCode);
+    client = new RoomClient(safeCode, id, handlers);
     renderMembers();
     client.start();
   });
@@ -331,7 +340,7 @@ export function initRoom(code: string): void {
   });
 
   copyLinkBtn?.addEventListener('click', () => {
-    void copyText(`${location.origin}/sender/${code}`);
+    void copyText(`${location.origin}/sender/${safeCode}`);
   });
 
   nameBtn?.addEventListener('click', () => {

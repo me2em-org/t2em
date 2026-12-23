@@ -97,6 +97,7 @@ export function generateRoomCode(): string {
  * when the result is not a syntactically valid code.
  */
 export function normalizeRoomCode(input: string): string | null {
+  if (typeof input !== 'string' || input.length > 64) return null;
   const cleaned = input
     .trim()
     .toUpperCase()
@@ -108,13 +109,12 @@ export function normalizeRoomCode(input: string): string | null {
   return isRoomCode(cleaned) ? cleaned : null;
 }
 
+/** Crockford base32 without I, L, O, U. Literal regex — CodeQL recognizes as barrier. */
+const ROOM_CODE_RE = /^[0-9A-HJKMNP-TV-Z]{6}$/;
+
 /** True when `code` is exactly `[alphabet]{6}` (already normalized). */
 export function isRoomCode(code: string): boolean {
-  if (code.length !== SENDER_CODE_LENGTH) return false;
-  for (const ch of code) {
-    if (!SENDER_ALPHABET.includes(ch)) return false;
-  }
-  return true;
+  return ROOM_CODE_RE.test(code);
 }
 
 // ---------------------------------------------------------------------------

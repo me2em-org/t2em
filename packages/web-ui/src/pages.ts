@@ -174,11 +174,17 @@ export function renderSenderEntryPage(): string {
 `;
 }
 
+/** Literal regex — CodeQL barrier (cannot rely on imported isRoomCode). */
+const ROOM_CODE_GUARD = /^[0-9A-HJKMNP-TV-Z]{6}$/;
+
 /**
  * `GET /sender/:code` — room screen (Sender ТЗ §6). The code was
  * normalized by the relay before rendering; it is public metadata.
  */
 export function renderSenderRoomPage(code: string): string {
+  if (!ROOM_CODE_GUARD.test(code)) {
+    return renderSenderEntryPage();
+  }
   return `${head('t2em — Sender room')}
 <body data-page="sender-room" data-code="${code}">
 <div class="site-header">

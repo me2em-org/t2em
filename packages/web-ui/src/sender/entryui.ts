@@ -5,6 +5,9 @@
  */
 import { normalizeRoomCode } from '@t2em/protocol';
 
+/** Local literal regex — CodeQL barrier (cannot rely on imported isRoomCode). */
+const ROOM_CODE_RE = /^[0-9A-HJKMNP-TV-Z]{6}$/;
+
 function byId<T extends HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
 }
@@ -24,7 +27,7 @@ export function initEntry(): void {
 
   const goJoin = (): void => {
     const code = normalizeRoomCode(codeInput?.value ?? '');
-    if (!code) {
+    if (!code || !ROOM_CODE_RE.test(code)) {
       showJoinError('The code is 6 characters: digits and letters A-Z (no I, L, O, U).');
       return;
     }
@@ -38,7 +41,10 @@ export function initEntry(): void {
         .then(async (res) => {
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const body = (await res.json()) as { url: string };
-          location.assign(body.url);
+          const u = new URL(body.url, location.origin);
+          const m = /^\/sender\/([0-9A-HJKMNP-TV-Z]{6})$/.exec(u.pathname);
+          if (!m) throw new Error('bad url');
+          location.assign(`/sender/${m[1]}`);
         })
         .catch(() => {
           createBtn.disabled = false;
@@ -58,7 +64,7 @@ export function initEntry(): void {
     });
     // Shared link / QR prefill: ?code=7F2K9M
     const prefill = normalizeRoomCode(new URLSearchParams(location.search).get('code') ?? '');
-    if (prefill) {
+    if (prefill && ROOM_CODE_RE.test(prefill)) {
       codeInput.value = prefill;
       location.assign(`/sender/${prefill}`);
     }

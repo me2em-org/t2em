@@ -15,6 +15,9 @@ import {
 } from '@t2em/protocol';
 import type { DeviceIdentity } from './identity.js';
 
+/** Local literal regex — CodeQL barrier before WebSocket URL construction. */
+const ROOM_CODE_RE = /^[0-9A-HJKMNP-TV-Z]{6}$/;
+
 export interface RoomHandlers {
   onWelcome(msg: Extract<SenderServerMessage, { type: 'welcome' }>): void;
   onHistory(msg: Extract<SenderServerMessage, { type: 'history' }>): void;
@@ -78,6 +81,7 @@ export class RoomClient {
 
   #connect(): void {
     if (this.#stopped) return;
+    if (!ROOM_CODE_RE.test(this.#code)) return;
     this.#handlers.onStatus(this.#retries === 0 ? 'connecting' : 'reconnecting');
     const url = new URL('/sender/ws', location.origin);
     url.searchParams.set('room', this.#code);
