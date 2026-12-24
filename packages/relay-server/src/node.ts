@@ -8,9 +8,11 @@
  * Этап 0 skeleton: in-memory storage. Этап 1 adds the local-Redis
  * adapter behind the same `RelayStorage` interface.
  */
-import { serve } from '@hono/node-server';
+import { createServer } from 'http';
+import { getRequestListener } from '@hono/node-server';
 import { createApp, type AppDeps } from './app.js';
 import { InMemoryRelayStorage } from './storage/memory.js';
+import { InMemorySenderRoomManager } from './sender/node-room-manager.js';
 
 const port = Number(process.env.T2EM_PORT ?? 8787);
 
@@ -43,9 +45,22 @@ const limits: Partial<AppDeps> = {
     : {}),
 };
 
-const app = createApp({ storage: new InMemoryRelayStorage(), ...limits });
+const roomManager = new InMemorySenderRoomManager();
 
-serve({ fetch: app.fetch, port }, (info) => {
+const sender = {
+  async createRoom(code: string): Promise<boolean> {
+    return roomManager.createRoom(code);
+  },
+};
+
+const app = createApp({ storage: new InMemoryRelayStorage(), sender, ...limits });
+
+// Create HTTP server manually so we can attach WebSocket upgrade handler
+const requestListener = getRequestListener(app.fetch);
+const server = createServer(requestListener);
+roomManager.init(server);
+
+server.listen(port, () => {
   // Zero-logging: startup banner contains no request data, ever.
-  console.log(`t2em-relay listening on http://localhost:${info.port}`);
+  console.log(`t2em-relay listening on http://localhost:${port}`);
 });
