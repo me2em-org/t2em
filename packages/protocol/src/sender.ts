@@ -54,11 +54,16 @@ export const SENDER_MAX_ENVELOPE_BYTES = 160 * 1024;
 /** How many recent history entries get re-wrapped for a late joiner. */
 export const SENDER_REWRAP_DEPTH = 20;
 
-/** Room grace period after the last member leaves, ms (Sender ТЗ §7). */
-export const SENDER_GRACE_MS = 2 * 60 * 60 * 1000;
+/**
+ * Room grace period after the last member leaves, ms (Sender ТЗ §7).
+ * 24 h: devices left on overnight must not lose the room just because
+ * they slept — after the grace the room wipes, and revival moves to the
+ * durable registry (signed members bring the same code back).
+ */
+export const SENDER_GRACE_MS = 24 * 60 * 60 * 1000;
 
-/** Hard room lifetime cap regardless of activity, ms (Sender ТЗ §7). */
-export const SENDER_MAX_LIFETIME_MS = 24 * 60 * 60 * 1000;
+/** Hard room lifetime cap regardless of activity, ms (Sender ТЗ §7): 7 days. */
+export const SENDER_MAX_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * HKDF info string for the pairwise wrap key. FREEZE RULE (§4.5, same

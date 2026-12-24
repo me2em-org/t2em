@@ -160,7 +160,7 @@ export function renderSenderEntryPage(): string {
   <p id="sender-entry-error" class="error" hidden></p>
   <p class="note">Codes use digits and letters without I, L, O, U — type what you see. Links and QR codes prefill the code automatically.</p>
   <button type="button" id="sender-create">Create room</button>
-  <p class="note" style="margin-top:.5rem">Rooms hold up to 8 devices and die 2 hours after everyone leaves (24 h hard cap). Your pasted entries stay on this device and survive a refresh.</p>
+  <p class="note" style="margin-top:.5rem">Rooms hold up to 8 devices and live up to 7 days (24 h grace after everyone leaves). If a room dies, any device that joined can revive the same code within 7 days. Your pasted entries stay on this device and survive a refresh.</p>
 </section>
 <section class="card recent-rooms" aria-labelledby="recent-rooms-title" hidden>
   <div class="card-header"><div><span class="eyebrow">Your rooms</span><h2 id="recent-rooms-title">Jump back in</h2></div><span class="pill">Recent</span></div>
@@ -215,8 +215,8 @@ export function renderSenderRoomPage(code: string): string {
 </section>
 <section class="card" id="sender-expired" hidden>
   <h2>Room expired</h2>
-  <p>This room has reached the end of its life (2 hours after everyone left, or the 24-hour cap). Create a new one and share the new code.</p>
-  <p><a href="/sender">Open a new room</a></p>
+  <p>This room has reached the end of its life (24 h after everyone left, or the 7-day cap). A member device retrying within 7 days brings the same code back automatically — this page keeps trying every minute, and your pasted entries stay on each device.</p>
+  <p><a href="/sender">Back to Sender</a></p>
 </section>
 <noscript><p class="error">JavaScript is required: encryption happens locally in your browser.</p></noscript>
 </main>

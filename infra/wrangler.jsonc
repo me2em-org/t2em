@@ -14,9 +14,9 @@
   // Sender rooms (Sender ТЗ §5): SQLite-backed Durable Objects are the
   // only DO class available on the Workers Free plan.
   "durable_objects": {
-    "bindings": [{ "name": "SENDER_ROOM", "class_name": "SenderRoomDO" }]
+    "bindings": [{ "name": "SENDER_ROOM", "class_name": "SenderRoomDO" }, { "name": "SENDER_REGISTRY", "class_name": "SenderRegistryDO" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SenderRoomDO"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SenderRoomDO"] }, { "tag": "v2", "new_sqlite_classes": ["SenderRegistryDO"] }],
   "vars": {
     "T2EM_PUBLIC_ORIGIN": "https://t2em.com"
   },

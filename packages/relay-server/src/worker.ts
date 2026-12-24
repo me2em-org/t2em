@@ -24,9 +24,10 @@ import { createApp, type AppDeps, type SenderBackend } from './app.js';
 import { UpstashRelayStorage } from './storage/upstash.js';
 import { InMemoryRelayStorage } from './storage/memory.js';
 import { SenderRoomDO } from './sender/do.js';
+import { SenderRegistryDO } from './sender/registry-do.js';
 import { isRoomCode, normalizeRoomCode } from '@t2em/protocol';
 
-export { SenderRoomDO };
+export { SenderRoomDO, SenderRegistryDO };
 
 export interface Env {
   /** Upstash REST endpoint (https://...upstash.io). */
@@ -45,6 +46,8 @@ export interface Env {
   readonly GLOBAL_ACTIVE_DROPS_LIMIT?: string;
   /** Sender rooms — SQLite-backed DO (infra/wrangler.jsonc). */
   readonly SENDER_ROOM?: DurableObjectNamespace;
+  /** Durable room registry (stage-2 revival) — same infra file. */
+  readonly SENDER_REGISTRY?: DurableObjectNamespace;
 }
 
 /** Env vars are strings — parse defensively, ignore junk, keep defaults. */

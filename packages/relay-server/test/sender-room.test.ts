@@ -82,7 +82,7 @@ describe('membership (Sender ТЗ §7)', () => {
   });
 });
 
-describe('expiry (Sender ТЗ §7: 2h grace, 24h cap)', () => {
+describe('expiry (Sender ТЗ §7: 24h grace, 7d cap)', () => {
   it('grace decays exactly after SENDER_GRACE_MS of emptiness', () => {
     const room = roomAt(0);
     room.create();
@@ -100,7 +100,7 @@ describe('expiry (Sender ТЗ §7: 2h grace, 24h cap)', () => {
     expect(cloneAt(SENDER_GRACE_MS).expiry()).toBe('grace');
   });
 
-  it('hard cap wins over activity after 24h', () => {
+  it('hard cap wins over activity after the 7-day lifetime', () => {
     const room = roomAt(0);
     room.create();
     room.join({ deviceId: 'd1', pubkey: 'd1', name: 'A', joinedAt: T0 });
@@ -138,6 +138,34 @@ describe('history (Sender ТЗ §7: FIFO 50)', () => {
     expect(room.historyAfter(undefined)).toHaveLength(3);
     expect(room.historyAfter(2)).toHaveLength(1);
     expect(room.historyAfter(3)).toHaveLength(0);
+  });
+});
+
+describe('revival (stage-2 durable registry)', () => {
+  it('revive() starts a fresh lifetime and continues the seq counter', () => {
+    const room = roomAt(0);
+    room.create();
+    room.addPaste(envelope('d1'));
+    room.addPaste(envelope('d1'));
+    expect(room.lastSeq).toBe(2);
+
+    const revived = roomAt(SENDER_MAX_LIFETIME_MS + 1);
+    revived.revive(2);
+    expect(revived.exists()).toBe(true);
+    expect(revived.createdAt).toBe(T0 + SENDER_MAX_LIFETIME_MS + 1); // fresh 7-day clock
+    expect(revived.lastSeq).toBe(2); // continues, no seq collision
+    expect(revived.history).toHaveLength(0); // clients hydrate from local archives
+    expect(revived.expiry()).toBe('none');
+    expect(revived.addPaste(envelope('d1'))).toBe(3);
+  });
+
+  it('a revived room follows the normal grace lifecycle again', () => {
+    const room = roomAt(0);
+    room.revive(7);
+    room.join({ deviceId: 'd1', pubkey: 'd1', name: 'A', joinedAt: T0 });
+    expect(room.leave('d1')).toBe(true);
+    expect(room.expiry()).toBe('none');
+    expect(roomAt(SENDER_GRACE_MS).expiry()).toBe('grace');
   });
 });
 

@@ -234,6 +234,25 @@ export function initRoom(code: string): void {
     })();
   };
 
+  // Stage-2 revival: when the room is wiped, ANY member device whose
+  // retry hits the relay brings the same code back (membership is
+  // signature-backed). Retry gently instead of leaving the user stuck
+  // on the expired banner.
+  let expiredRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearExpiredRetry = (): void => {
+    if (expiredRetryTimer !== null) {
+      clearTimeout(expiredRetryTimer);
+      expiredRetryTimer = null;
+    }
+  };
+  const scheduleExpiredRetry = (): void => {
+    if (expiredRetryTimer !== null) return;
+    expiredRetryTimer = setTimeout(() => {
+      expiredRetryTimer = null;
+      client?.start();
+    }, 60_000);
+  };
+
   const handlers: RoomHandlers = {
     onWelcome: (msg) => {
       members.clear();
@@ -243,6 +262,8 @@ export function initRoom(code: string): void {
       renderMembers();
       setStatus('status-online', 'Connected');
       void addRecentRoom(safeCode);
+      clearExpiredRetry();
+      if (expiredEl) expiredEl.hidden = true; // room revived (or was never dead)
     },
     onHistory: (msg) => {
       for (const item of msg.items) {
@@ -278,6 +299,7 @@ export function initRoom(code: string): void {
         void markRecentRoomDead(safeCode);
         setStatus('status-dead', 'Room expired');
         if (expiredEl) expiredEl.hidden = false;
+        scheduleExpiredRetry();
         return;
       }
       showError(`${code}: ${message}`);

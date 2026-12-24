@@ -7,6 +7,7 @@
  */
 import type { Server } from 'http';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { SenderRegistryCore } from './registry-core.js';
 import { SenderRoomCore, sanitizeName, type SenderMemberRecord } from './room-core.js';
 import {
   SENDER_GRACE_MS,
@@ -41,6 +42,7 @@ const MAX_FRAME_CHARS = SENDER_MAX_ENVELOPE_BYTES + 32 * 1024;
 type SocketAttachment = { deviceId?: string } | null;
 
 interface RoomState {
+  code: string;
   core: SenderRoomCore;
   sockets: Set<WebSocket>;
   graceTimer?: NodeJS.Timeout;
@@ -52,7 +54,19 @@ interface SocketWithAttachment extends WebSocket {
 
 export class InMemorySenderRoomManager {
   private readonly rooms = new Map<string, RoomState>();
+  /** Durable registry mirror (stage-2 revival), keyed by room code. */
+  private readonly registry = new Map<string, SenderRegistryCore>();
   private wss: WebSocketServer | null = null;
+
+  #registryFor(code: string): SenderRegistryCore | null {
+    if (!isRoomCode(code)) return null;
+    let core = this.registry.get(code);
+    if (!core) {
+      core = new SenderRegistryCore();
+      this.registry.set(code, core);
+    }
+    return core;
+  }
 
   /** Initialize the WebSocket server. */
   init(server: Server): void {
@@ -82,23 +96,19 @@ export class InMemorySenderRoomManager {
   /** Handle a new WebSocket connection. */
   private handleConnection(ws: WebSocket, code: string): void {
     let room = this.rooms.get(code);
-    
+
     if (!room) {
-      // Room doesn't exist yet - create it
+      // No live state (wiped or unknown): the upgrade succeeds and
+      // hello decides — registry revival or ROOM_NOT_FOUND.
       const core = new SenderRoomCore();
-      room = { core, sockets: new Set() };
+      room = { code, core, sockets: new Set() };
       this.rooms.set(code, room);
     }
 
     const { core, sockets } = room;
 
-    // Check room state
-    if (!core.exists()) {
-      ws.close(1008, 'ROOM_NOT_FOUND');
-      return;
-    }
-
-    if (core.expiry() !== 'none') {
+    // Decayed but not yet wiped: the grace timer is about to fire.
+    if (core.exists() && core.expiry() !== 'none') {
       ws.close(CLOSE_EXPIRED, 'ROOM_EXPIRED');
       return;
     }
@@ -193,16 +203,6 @@ export class InMemorySenderRoomManager {
       return;
     }
 
-    if (!core.exists()) {
-      this.fail(ws, 'ROOM_NOT_FOUND', 'unknown room');
-      return;
-    }
-
-    if (core.expiry() !== 'none') {
-      this.fail(ws, 'ROOM_EXPIRED', 'room expired');
-      return;
-    }
-
     const ts = msg.ts;
     if (typeof ts !== 'number' || !Number.isInteger(ts)) {
       this.fail(ws, 'MALFORMED', 'ts must be an integer');
@@ -213,7 +213,7 @@ export class InMemorySenderRoomManager {
     try {
       sigOk = verifyRaw(
         b64uDecodeStrict(pubkey),
-        joinMessagePayload('', deviceId, ts), // TODO: pass room code
+        joinMessagePayload(room.code, deviceId, ts),
         b64uDecodeStrict(msg.sig),
       );
     } catch {
@@ -223,6 +223,18 @@ export class InMemorySenderRoomManager {
     if (!sigOk) {
       this.fail(ws, 'BAD_SIG', 'hello signature rejected');
       return;
+    }
+
+    if (!core.exists()) {
+      // Revival path (stage 2): only a device that joined the previous
+      // incarnation (hello signature verified above) may revive it.
+      const reg = this.#registryFor(room.code)?.revive(deviceId);
+      if (!reg?.ok) {
+        this.fail(ws, 'ROOM_NOT_FOUND', 'unknown room');
+        this.rooms.delete(room.code); // don't leak empty cores for garbage codes
+        return;
+      }
+      core.revive(reg.lastSeq);
     }
 
     const record: SenderMemberRecord = {
@@ -254,12 +266,15 @@ export class InMemorySenderRoomManager {
     }
 
     (ws as SocketWithAttachment)._attachment = { deviceId };
-    
+
     // Cancel grace timer if room was empty
     if (room.graceTimer) {
       clearTimeout(room.graceTimer);
       room.graceTimer = undefined;
     }
+
+    // Durable membership (revival entitlement), mirrors the DO backend.
+    this.#registryFor(room.code)?.addMember(deviceId);
 
     const members: SenderMember[] = [...core.members.values()].map(({ deviceId: d, pubkey: p, name: n }) => ({
       deviceId: d,
@@ -405,6 +420,8 @@ export class InMemorySenderRoomManager {
 
   /** Wipe all state for a room. */
   private wipeRoom(code: string, room: RoomState): void {
+    // Freeze the code in the registry BEFORE wiping (seq continues).
+    this.#registryFor(code)?.recordDeath(room.core.lastSeq);
     room.core.wipe();
     
     for (const ws of room.sockets) {
@@ -426,8 +443,9 @@ export class InMemorySenderRoomManager {
 
     const core = new SenderRoomCore();
     core.create();
-    
-    this.rooms.set(code, { core, sockets: new Set() });
+
+    this.rooms.set(code, { code, core, sockets: new Set() });
+    this.#registryFor(code)?.init(); // durable code allocation
     return true;
   }
 }
