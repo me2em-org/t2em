@@ -88,8 +88,9 @@ export function renderHomePage(): string {
 </section>
 <section id="sender-panel" class="card">
   <p class="section-label">Sender</p>
-  <h2>Live clipboard between your devices</h2>
-  <p class="note">End-to-end encrypted room: paste on one device and it appears on all the others instantly. Same blind relay — the room code is public, the content is not.</p>
+  <h2>Live E2EE clipboard between your devices</h2>
+  <p class="note">End-to-end encrypted room: paste on one device and it appears on all the others instantly. Same blind relay — the room number is public, the content is end-to-end encrypted.</p>
+  <p>Share room number, send Room Link or scan Room QR.</p>
   <a class="sender-open" href="/sender">Open Sender</a>
 </section>
 </main>
@@ -151,7 +152,7 @@ export function renderSenderEntryPage(): string {
 <section class="card">
   <p class="section-label">Sender</p>
   <h2>New room</h2>
-  <p class="note">An end-to-end encrypted room on the blind relay: paste on one device and it appears on all the others instantly. The room code is public routing metadata; the content keys come from pairwise ECDH of device keys and never touch the server.</p>
+  <p class="note">An end-to-end encrypted room on the blind relay: paste on one device and it appears on all the others instantly. The room number is public routing metadata; the content keys come from pairwise ECDH of device keys and never touch the server.</p>
   <button type="button" id="sender-create">Create room</button>
   <p class="note" style="margin-top:.5rem">Rooms hold up to 8 devices and die 2 hours after everyone leaves (24 h hard cap).</p>
 </section>
