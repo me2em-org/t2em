@@ -249,6 +249,41 @@ ul { padding-left: 1.2rem; }
   background: hsl(var(--card));
 }
 .chip-muted { color: hsl(var(--muted-foreground)); border-style: dashed; }
+/* Recent rooms (sender entry screen) — "Jump back in" chips. */
+.card-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; }
+.eyebrow {
+  margin: 0 0 .3rem;
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: hsl(var(--tertiary));
+}
+.pill {
+  display: inline-block;
+  flex-shrink: 0;
+  font-size: .75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: hsl(var(--primary));
+  border: 1.5px solid hsl(var(--border));
+  border-radius: 999px;
+  padding: .2rem .8rem;
+  background: hsl(var(--card));
+}
+.recent-rooms-list { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0 0; }
+button.btn-chip {
+  font-size: .95rem;
+  font-weight: 700;
+  letter-spacing: .18em;
+  border: 1.5px solid hsl(var(--border));
+  border-radius: 999px;
+  padding: .35rem .95rem;
+  background: hsl(var(--card));
+}
+button.btn-chip:hover { background: hsl(var(--accent) / .25); }
+button.btn-chip-dead { text-decoration: line-through; opacity: .45; }
 .status-dot {
   display: inline-block;
   width: .7rem;
