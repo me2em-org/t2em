@@ -162,15 +162,21 @@ export function renderSenderEntryPage(): string {
 <main>
 <section class="card">
   <p class="section-label">Sender</p>
-  <h2>New room</h2>
+  <h2>Your clipboard, anywhere.</h2>
   <p class="note">An end-to-end encrypted room on the blind relay: paste on one device and it appears on all the others instantly. The room number is public routing metadata; the content keys come from pairwise ECDH of device keys and never touch the server.</p>
-  <div class="row">
-    <input type="text" id="sender-code" class="sender-code-input" maxlength="12" placeholder="7F2K9M" autocomplete="off" spellcheck="false">
-    <button type="button" id="sender-join">Join</button>
+  <div class="hero-actions">
+    <button type="button" id="sender-create" class="btn btn-primary btn-lg">Create a Room</button>
+    <form class="join-form hero-join" aria-label="Join an existing room">
+      <input type="text" id="sender-code" placeholder="Enter/Create room ID" maxlength="6" class="room-input" aria-label="Enter or create room ID" value="">
+      <button type="submit" id="sender-join" class="btn btn-ghost" disabled>Join</button>
+    </form>
   </div>
   <p id="sender-entry-error" class="error" hidden></p>
-  <p class="note">Codes use digits and letters without I, L, O, U — type what you see. Links and QR codes prefill the code automatically.</p>
-  <button type="button" id="sender-create">Create room</button>
+  <div class="hero-footnotes">
+    <span>Works on all modern browsers</span>
+    <span>Text E2E encrypted (AES-GCM)</span>
+    <span>HTTPS protected file transfers</span>
+  </div>
   <p class="note" style="margin-top:.5rem">Rooms hold up to 8 devices and live up to 7 days (24 h grace after everyone leaves). If a room dies, any device that joined can revive the same code within 7 days. Your pasted entries stay on this device and survive a refresh.</p>
 </section>
 <section class="card recent-rooms" aria-labelledby="recent-rooms-title" hidden>

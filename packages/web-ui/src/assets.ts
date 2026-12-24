@@ -320,6 +320,45 @@ button.btn-chip-dead { text-decoration: line-through; opacity: .45; }
 .feed-time { color: hsl(var(--muted-foreground)); }
 .feed-text { white-space: pre-wrap; font-size: .95rem; margin-top: .15rem; }
 .feed-system { text-align: center; color: hsl(var(--muted-foreground)); font-size: .8rem; }
+/* Hero actions (sender entry) — instant-paste style */
+.hero-actions { display: flex; flex-direction: column; gap: 1rem; margin: 1.5rem 0; align-items: center; }
+.btn-lg { padding: .75rem 2rem; font-size: 1.05rem; border-radius: .75rem; }
+.join-form { display: flex; gap: .5rem; width: 100%; max-width: 28rem; }
+.room-input { 
+  flex: 1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.1rem;
+  letter-spacing: .2em;
+  text-align: center;
+  text-transform: uppercase;
+  border-radius: .75rem;
+}
+.btn-primary { 
+  background: hsl(var(--primary)); 
+  color: hsl(var(--primary-foreground));
+  box-shadow: 0 4px 16px -6px hsl(var(--primary) / .4);
+}
+.btn-primary:hover:not(:disabled) { background: hsl(var(--primary) / .9); }
+.btn-ghost { 
+  background: transparent; 
+  color: hsl(var(--primary));
+  border: 1.5px solid hsl(var(--border));
+  font-weight: 600;
+}
+.btn-ghost:hover:not(:disabled) { background: hsl(var(--accent) / .2); }
+.hero-footnotes { 
+  display: flex; 
+  flex-direction: column; 
+  gap: .5rem; 
+  margin: 1.5rem 0;
+  font-size: .85rem;
+  color: hsl(var(--muted-foreground));
+}
+.hero-footnotes span::before {
+  content: "✓ ";
+  color: hsl(var(--primary));
+  font-weight: 700;
+}
 `;
 
 export const UI_JS = `(function () {
