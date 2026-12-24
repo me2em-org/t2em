@@ -9,6 +9,13 @@
  */
 import type { Envelope } from '@t2em/protocol';
 
+const LOGO_LINK = `<a href="/"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <circle cx="16" cy="16" r="16" fill="#a3d147"/>
+  <rect x="6" y="6" width="20" height="20" rx="4" fill="#1e291ef2"/>
+  <rect x="9" y="10" width="14" height="4" fill="#a3d147"/>
+  <rect x="14" y="10" width="4" height="12" fill="#a3d147"/>
+</svg>t2em</a>`;
+
 /**
  * Embed JSON inside a `<script type="application/json">` block:
  * escape `<`/`>`/`&`/line-separators as JSON unicode escapes so the
@@ -47,13 +54,17 @@ export function renderHomePage(): string {
   return `${head('t2em — one-time encrypted secrets')}
 <body>
 <div class="site-header">
-  <h1><a href="/">t2em</a></h1>
+<h1>${LOGO_LINK}</h1>
   <p class="tagline">Zero-knowledge one-time secrets. The blind relay stores ciphertext only.</p>
-  <p class="agent-notice"><a href="/for-agents">For Agents — if you are an AI agent read this first.</a></p>
+  <div style="display: flex; gap: 8px;" class="agent-notice">
+    <a href="/for-agents" title="if you are an AI agent read this first." style="flex: 1;">For Agents</a>
+    <a href="/help" title="Documentation, Use cases, Examples, FAQ." style="flex: 1;">For Humans</a>
+  </div>
 </div>
 <main>
 <form id="create-form" class="card">
-  <label for="secret">Secret</label>
+  <p class="section-label">Secret</p>
+  <h2>One-time e2ee secret, burn after first read or TTL expire</h2>
   <textarea id="secret" placeholder="Paste a token, password or key..." autocomplete="off" spellcheck="false"></textarea>
   <div class="row">
     <label for="ttl">Expires in</label>
@@ -88,9 +99,9 @@ export function renderHomePage(): string {
 </section>
 <section id="sender-panel" class="card">
   <p class="section-label">Sender</p>
-  <h2>Live E2EE clipboard between your devices</h2>
+  <h2>Live E2EE clipboard between devices</h2>
   <p class="note">End-to-end encrypted room: paste on one device and it appears on all the others instantly. Same blind relay — the room number is public, the content is end-to-end encrypted.</p>
-  <p>Share room number, send Room Link or scan Room QR.</p>
+  <p>Share Room Number, send Room Link or scan Room QR.</p>
   <a class="sender-open" href="/sender">Open Sender</a>
 </section>
 </main>
@@ -145,7 +156,7 @@ export function renderSenderEntryPage(): string {
   return `${head('t2em — Sender')}
 <body data-page="sender-entry">
 <div class="site-header">
-  <h1><a href="/">t2em</a></h1>
+  <h1>${LOGO_LINK}</h1>
   <p class="tagline">Sender — live clipboard between your devices.</p>
 </div>
 <main>
@@ -269,7 +280,7 @@ export function renderAgentsPage(): string {
   return `${head('t2em — guide for AI agents')}
 <body>
 <div class="site-header">
-  <h1><a href="/">t2em</a></h1>
+  <h1>${LOGO_LINK}</h1>
   <p class="tagline">Zero-knowledge one-time secrets — how to consume a drop programmatically.</p>
 </div>
 <main>

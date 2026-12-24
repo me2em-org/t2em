@@ -80,15 +80,15 @@ body {
 }
 a { color: hsl(var(--tertiary)); text-decoration: none; }
 a:hover { text-decoration: underline; }
-h1 { font-size: 1.6rem; margin: 0; font-weight: 900; font-style: italic;  }
-h1 a { color: hsl(var(--foreground)); }
+h1 { font-size: 1.6rem; margin: 0; font-weight: 900; font-style: italic; }
+h1 a { color: hsl(var(--foreground)); display: inline-flex; align-items: center; gap: 5px; }
 h1 a:hover { text-decoration: none; color: hsl(var(--primary)); }
 h2 { font-size: 1.2rem; margin: 0 0 .5rem; font-weight: 900; font-style: italic;  }
 .tagline { margin: .3rem 0 0; color: hsl(var(--muted-foreground)); font-size: .95rem; }
 .site-header { margin-bottom: .4rem; text-align: center; }
 .section-label {
   margin: 0 0 .3rem;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 900;
   text-transform: uppercase;
   letter-spacing: .1em;
@@ -114,6 +114,7 @@ h2 { font-size: 1.2rem; margin: 0 0 .5rem; font-weight: 900; font-style: italic;
   padding: 1.4rem;
   margin: 1.2rem 0;
   box-shadow: 0 4px 24px -12px hsl(var(--primary) / .25);
+  text-align: center;
 }
 label { display: block; font-weight: 600; margin: .7rem 0 .25rem; }
 textarea, input[type="text"] {
