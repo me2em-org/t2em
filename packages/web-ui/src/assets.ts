@@ -114,7 +114,6 @@ h2 { font-size: 1.2rem; margin: 0 0 .5rem; font-weight: 900; font-style: italic;
   padding: 1.4rem;
   margin: 1.2rem 0;
   box-shadow: 0 4px 24px -12px hsl(var(--primary) / .25);
-  text-align: center;
 }
 label { display: block; font-weight: 600; margin: .7rem 0 .25rem; }
 textarea, input[type="text"] {

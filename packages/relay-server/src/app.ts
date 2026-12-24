@@ -40,6 +40,7 @@ import {
   UI_ASSETS,
   WEB_UI_CSP,
   renderAgentsPage,
+  renderHelpPage,
   renderHomePage,
   renderNotFoundPage,
   renderOpenPage,
@@ -473,6 +474,12 @@ export function createApp(deps: AppDeps): Hono {
   app.get('/for-agents', (c) => {
     c.header('Content-Security-Policy', WEB_UI_CSP);
     return c.html(renderAgentsPage());
+  });
+
+  /** Human-friendly documentation page — use cases, FAQ, security model. */
+  app.get('/help', (c) => {
+    c.header('Content-Security-Policy', WEB_UI_CSP);
+    return c.html(renderHelpPage());
   });
 
   /** Static same-origin assets (CSP: script-src/style-src 'self'). */
