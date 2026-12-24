@@ -488,6 +488,7 @@ export function renderHelpPage(): string {
   <p><strong>Q: Is t2em end-to-end encrypted?</strong><br>A: Yes. Encryption happens locally in your browser. The server only stores ciphertext — it cannot decrypt anything.</p>
   <p><strong>Q: Can I send multiple secrets in one link?</strong><br>A: Each drop holds one secret. Create separate links for multiple values.</p>
   <p><strong>Q: Does t2em work on mobile?</strong><br>A: Yes — any modern browser works. The Web UI is responsive and requires no app installation.</p>
+  <p><strong>Q: Can I send the link through messengers?</strong><br>A: No — do not paste a secret link into Slack, WhatsApp, Discord, Telegram or iMessage. These services perform a GET request to generate link previews (TelegramBot, Slackbot-LinkExpanding, Discordbot), which consumes the drop before the recipient ever sees it. NIST even recorded this as CVE-2018-20436: Telegram servers send GET requests to URLs typed in a message before it is sent. Instead, share the secret link through a channel you control (e.g. direct copy-paste), or use the native <a href="/sender">Sender</a> for live clipboard sync — via messengers you can only safely share a room link.</p>
   <p><strong>Q: How is this different from a password manager's sharing feature?</strong><br>A: t2em is stateless and ephemeral — no accounts, no storage, no history. Perfect for one-time transfers where you want zero trace.</p>
 </section>
 
