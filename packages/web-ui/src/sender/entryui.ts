@@ -4,6 +4,7 @@
  * prefills) automatically.
  */
 import { normalizeRoomCode } from '@t2em/protocol';
+import { getRecentRooms } from './localstore.js';
 
 /** Local literal regex — CodeQL barrier (cannot rely on imported isRoomCode). */
 const ROOM_CODE_RE = /^[0-9A-HJKMNP-TV-Z]{6}$/;
@@ -68,5 +69,31 @@ export function initEntry(): void {
       codeInput.value = prefill;
       location.assign(`/sender/${prefill}`);
     }
+  }
+
+  // Recent rooms ("Jump back in"): chips of rooms this device joined.
+  // The section stays hidden until there is at least one chip.
+  const recentList = document.getElementById('recent-rooms-list');
+  if (recentList) {
+    void getRecentRooms().then((rooms) => {
+      if (rooms.length === 0) return;
+      const section = recentList.closest('section');
+      if (section) section.hidden = false;
+      for (const room of rooms) {
+        if (!ROOM_CODE_RE.test(room.code)) continue;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'btn btn-chip';
+        if (!room.alive) chip.classList.add('btn-chip-dead');
+        chip.textContent = room.code;
+        chip.title = room.alive
+          ? `Re-open room ${room.code}`
+          : `Room ${room.code} has expired — create a new room; the chip stays for reference`;
+        chip.addEventListener('click', () => {
+          location.assign(`/sender/${room.code}`);
+        });
+        recentList.appendChild(chip);
+      }
+    });
   }
 }

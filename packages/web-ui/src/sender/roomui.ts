@@ -10,6 +10,7 @@
  */
 import { SENDER_REWRAP_DEPTH, normalizeRoomCode, type SenderEnvelope, type SenderMember } from '@t2em/protocol';
 import { loadIdentity, saveIdentityName, type DeviceIdentity } from './identity.js';
+import { addRecentRoom, archiveGetAll, archivePut, markRecentRoomDead } from './localstore.js';
 import { RoomCrypto } from './roomcrypto.js';
 import { RoomClient, type RoomHandlers } from './wsclient.js';
 
@@ -20,7 +21,8 @@ interface FeedEntry {
   seq: number;
   senderId: string;
   ts: number;
-  envelope: SenderEnvelope;
+  /** Absent for entries hydrated from the local archive. */
+  envelope?: SenderEnvelope;
   /** Rewraps received for this entry: DEK under pairwise(me, from). */
   rewraps: Array<{ from: string; iv: string; ct: string }>;
   text: string | null;
@@ -191,12 +193,13 @@ export function initRoom(code: string): void {
 
   /** Try every decryption path: own wrap, then each received rewrap. */
   const decryptEntry = async (entry: FeedEntry): Promise<void> => {
-    if (!crypto) return;
+    if (!crypto || !entry.envelope) return;
     try {
       const direct = await crypto.openEnvelope(entry.envelope);
       if (direct !== null) {
         entry.text = direct;
         renderEntry(entry);
+        void archivePut({ code: safeCode, seq: entry.seq, senderId: entry.senderId, ts: entry.ts, text: direct });
         return;
       }
       for (const rw of entry.rewraps) {
@@ -204,6 +207,7 @@ export function initRoom(code: string): void {
         if (opened !== null) {
           entry.text = opened;
           renderEntry(entry);
+          void archivePut({ code: safeCode, seq: entry.seq, senderId: entry.senderId, ts: entry.ts, text: opened });
           return;
         }
       }
@@ -216,7 +220,8 @@ export function initRoom(code: string): void {
   const rewrapForNewcomer = (newcomer: SenderMember): void => {
     if (!crypto || !client) return;
     const all = [...entries.values()].sort((a, b) => a.seq - b.seq);
-    const recent = all.filter((e) => e.text !== null).slice(-SENDER_REWRAP_DEPTH);
+    // Archive-only entries carry no envelope — they cannot be rewrapped.
+    const recent = all.filter((e): e is FeedEntry & { envelope: SenderEnvelope } => e.text !== null && e.envelope !== undefined).slice(-SENDER_REWRAP_DEPTH);
     void (async () => {
       for (const entry of recent) {
         try {
@@ -229,6 +234,25 @@ export function initRoom(code: string): void {
     })();
   };
 
+  // Stage-2 revival: when the room is wiped, ANY member device whose
+  // retry hits the relay brings the same code back (membership is
+  // signature-backed). Retry gently instead of leaving the user stuck
+  // on the expired banner.
+  let expiredRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearExpiredRetry = (): void => {
+    if (expiredRetryTimer !== null) {
+      clearTimeout(expiredRetryTimer);
+      expiredRetryTimer = null;
+    }
+  };
+  const scheduleExpiredRetry = (): void => {
+    if (expiredRetryTimer !== null) return;
+    expiredRetryTimer = setTimeout(() => {
+      expiredRetryTimer = null;
+      client?.start();
+    }, 60_000);
+  };
+
   const handlers: RoomHandlers = {
     onWelcome: (msg) => {
       members.clear();
@@ -237,6 +261,9 @@ export function initRoom(code: string): void {
       if (sasEl) sasEl.textContent = `Room check: ${msg.sas}`;
       renderMembers();
       setStatus('status-online', 'Connected');
+      void addRecentRoom(safeCode);
+      clearExpiredRetry();
+      if (expiredEl) expiredEl.hidden = true; // room revived (or was never dead)
     },
     onHistory: (msg) => {
       for (const item of msg.items) {
@@ -269,8 +296,10 @@ export function initRoom(code: string): void {
     onError: (code, message) => {
       if (code === 'ROOM_EXPIRED') {
         client?.stop();
+        void markRecentRoomDead(safeCode);
         setStatus('status-dead', 'Room expired');
         if (expiredEl) expiredEl.hidden = false;
+        scheduleExpiredRetry();
         return;
       }
       showError(`${code}: ${message}`);
@@ -295,12 +324,34 @@ export function initRoom(code: string): void {
       .catch(() => showError('Could not encrypt/send the entry.'));
   };
 
-  void loadIdentity().then((id) => {
+  /** Render archived entries (local persistence) before connecting. */
+  const hydrateFromArchive = async (): Promise<void> => {
+    if (!feedEl) return;
+    const archived = await archiveGetAll(safeCode);
+    for (const msg of archived) {
+      if (entries.has(msg.seq)) continue;
+      const entry: FeedEntry = {
+        seq: msg.seq,
+        senderId: msg.senderId,
+        ts: msg.ts,
+        rewraps: [],
+        text: msg.text,
+        own: msg.senderId === identity?.deviceId,
+        el: el('div'),
+      };
+      entries.set(msg.seq, entry);
+      appendEntry(entry);
+      client?.setLastSeq(msg.seq);
+    }
+  };
+
+  void loadIdentity().then(async (id) => {
     identity = id;
     ownName = id.name;
     crypto = new RoomCrypto(id.handle, id.deviceId, safeCode);
     client = new RoomClient(safeCode, id, handlers);
     renderMembers();
+    await hydrateFromArchive(); // local history first — server replay fills the gaps
     client.start();
   });
 

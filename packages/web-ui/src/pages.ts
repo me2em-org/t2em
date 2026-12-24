@@ -88,8 +88,9 @@ export function renderHomePage(): string {
 </section>
 <section id="sender-panel" class="card">
   <p class="section-label">Sender</p>
-  <h2>Live clipboard between your devices</h2>
-  <p class="note">End-to-end encrypted room: paste on one device and it appears on all the others instantly. Same blind relay — the room code is public, the content is not.</p>
+  <h2>Live E2EE clipboard between your devices</h2>
+  <p class="note">End-to-end encrypted room: paste on one device and it appears on all the others instantly. Same blind relay — the room number is public, the content is end-to-end encrypted.</p>
+  <p>Share room number, send Room Link or scan Room QR.</p>
   <a class="sender-open" href="/sender">Open Sender</a>
 </section>
 </main>
@@ -151,17 +152,19 @@ export function renderSenderEntryPage(): string {
 <section class="card">
   <p class="section-label">Sender</p>
   <h2>New room</h2>
-  <p class="note">An end-to-end encrypted room on the blind relay: paste on one device and it appears on all the others instantly. The room code is public routing metadata; the content keys come from pairwise ECDH of device keys and never touch the server.</p>
-  <button type="button" id="sender-create">Create room</button>
-  <p class="note" style="margin-top:.5rem">Rooms hold up to 8 devices and die 2 hours after everyone leaves (24 h hard cap).</p>
-</section>
-<section class="card">
-  <h2>Join a room</h2>
-  <label for="sender-code">Room code — 6 characters, typed by hand</label>
-  <input type="text" id="sender-code" class="sender-code-input" maxlength="12" placeholder="7F2K9M" autocomplete="off" spellcheck="false">
-  <button type="button" id="sender-join">Join</button>
+  <p class="note">An end-to-end encrypted room on the blind relay: paste on one device and it appears on all the others instantly. The room number is public routing metadata; the content keys come from pairwise ECDH of device keys and never touch the server.</p>
+  <div class="row">
+    <input type="text" id="sender-code" class="sender-code-input" maxlength="12" placeholder="7F2K9M" autocomplete="off" spellcheck="false">
+    <button type="button" id="sender-join">Join</button>
+  </div>
   <p id="sender-entry-error" class="error" hidden></p>
   <p class="note">Codes use digits and letters without I, L, O, U — type what you see. Links and QR codes prefill the code automatically.</p>
+  <button type="button" id="sender-create">Create room</button>
+  <p class="note" style="margin-top:.5rem">Rooms hold up to 8 devices and live up to 7 days (24 h grace after everyone leaves). If a room dies, any device that joined can revive the same code within 7 days. Your pasted entries stay on this device and survive a refresh.</p>
+</section>
+<section class="card recent-rooms" aria-labelledby="recent-rooms-title" hidden>
+  <div class="card-header"><div><span class="eyebrow">Your rooms</span><h2 id="recent-rooms-title">Jump back in</h2></div><span class="pill">Recent</span></div>
+  <div class="recent-rooms-list" id="recent-rooms-list"></div>
 </section>
 <noscript><p class="error">JavaScript is required: encryption happens locally in your browser.</p></noscript>
 </main>
@@ -212,8 +215,8 @@ export function renderSenderRoomPage(code: string): string {
 </section>
 <section class="card" id="sender-expired" hidden>
   <h2>Room expired</h2>
-  <p>This room has reached the end of its life (2 hours after everyone left, or the 24-hour cap). Create a new one and share the new code.</p>
-  <p><a href="/sender">Open a new room</a></p>
+  <p>This room has reached the end of its life (24 h after everyone left, or the 7-day cap). A member device retrying within 7 days brings the same code back automatically — this page keeps trying every minute, and your pasted entries stay on each device.</p>
+  <p><a href="/sender">Back to Sender</a></p>
 </section>
 <noscript><p class="error">JavaScript is required: encryption happens locally in your browser.</p></noscript>
 </main>

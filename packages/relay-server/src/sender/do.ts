@@ -12,11 +12,13 @@
  *     frames wake the DO (billed 20:1 as requests on the free plan).
  *     `ping`/`pong` is answered inside the runtime via
  *     `setWebSocketAutoResponse` and never wakes the object.
- *   - `alarm()` owns expiry: 2 h grace after the last member leaves,
- *     24 h hard lifetime cap — either triggers a full wipe.
- *   - `fetch()` serves two internal ops only: the WS upgrade (GET,
- *     routed here by the worker) and `POST /create` (worker→DO loopback
- *     for /sender/api/create code allocation).
+ *   - `alarm()` owns expiry: 24 h grace after the last member leaves,
+ *     7-day hard lifetime cap — either triggers a full wipe. The wipe
+ *     first freezes the code in the durable registry (SENDER_REGISTRY,
+ *     ./registry-do.js): a signature-verified member can revive the
+ *     same code afterwards (stage-2 room persistence).
+ *   - `fetch()` serves the WS upgrade (GET, routed by the worker) and
+ *     `POST /create` (worker→DO loopback for /sender/api/create).
  */
 import {
   SENDER_GRACE_MS,
@@ -53,15 +55,49 @@ type SocketAttachment = { deviceId?: string } | null;
 
 export class SenderRoomDO {
   #state: DurableObjectState;
+  #env: Record<string, unknown>;
   #core: SenderRoomCore;
   #code = '';
   #ready: Promise<void> | null = null;
 
-  constructor(state: DurableObjectState, _env: Record<string, unknown>) {
+  constructor(state: DurableObjectState, env: Record<string, unknown>) {
     this.#state = state;
+    this.#env = env;
     // ping/pong never wakes the object (Sender ТЗ §5 hibernation duty).
     this.#state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.#core = new SenderRoomCore();
+  }
+
+  /** Registry namespace binding (absent in bare tests/dev runtimes). */
+  #registry(): DurableObjectNamespace | null {
+    const ns = this.#env.SENDER_REGISTRY;
+    return ns && typeof (ns as DurableObjectNamespace).idFromName === 'function'
+      ? (ns as DurableObjectNamespace)
+      : null;
+  }
+
+  /**
+   * Internal registry loopback call (one DO instance per room code).
+   * Returns null when the binding is absent or the call failed — the
+   * room must never break because of the registry; a null/deny on the
+   * revival path fails closed (ROOM_NOT_FOUND).
+   */
+  async #registryCall(op: string, body: Record<string, unknown>): Promise<{ ok: boolean; lastSeq?: number } | null> {
+    const ns = this.#registry();
+    if (!ns || !this.#code) return null;
+    try {
+      const res = await ns.get(ns.idFromName(this.#code)).fetch(
+        new Request(`https://registry.internal/${op}?room=${this.#code}`, {
+          method: 'POST',
+          body: JSON.stringify(body),
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+      if (!res.ok) return { ok: false };
+      return (await res.json()) as { ok: boolean; lastSeq?: number };
+    } catch {
+      return null;
+    }
   }
 
   // -- lifecycle --------------------------------------------------------------
@@ -132,6 +168,7 @@ export class SenderRoomDO {
       if (!this.#core.exists()) {
         this.#core.create();
         this.#persistMeta();
+        await this.#registryCall('init', {}); // durable code allocation
       }
       return Response.json({ created: true });
     }
@@ -140,12 +177,14 @@ export class SenderRoomDO {
     if ((request.headers.get('Upgrade') ?? '').toLowerCase() !== 'websocket') {
       return Response.json({ error: { code: 'MALFORMED', message: 'websocket upgrade required' } }, { status: 426 });
     }
-    if (!this.#core.exists()) {
-      return Response.json({ error: { code: 'ROOM_NOT_FOUND', message: 'unknown room' } }, { status: 404 });
-    }
-    if (this.#core.expiry() !== 'none') {
+    if (this.#core.exists() && this.#core.expiry() !== 'none') {
+      // Decayed but not yet wiped: the alarm is imminent; after the
+      // wipe the upgrade succeeds again and hello can revive the room.
       return Response.json({ error: { code: 'ROOM_EXPIRED', message: 'room expired' } }, { status: 410 });
     }
+    // A wiped or never-created room still upgrades: hello decides —
+    // registry revival for a known member, ROOM_NOT_FOUND otherwise
+    // (this also kills the raw "ws connection failed" console noise).
     if (this.#state.getWebSockets().length >= MAX_SOCKETS) {
       return Response.json({ error: { code: 'ROOM_FULL', message: 'too many connections' } }, { status: 429 });
     }
@@ -244,6 +283,9 @@ export class SenderRoomDO {
       }
       return;
     }
+    // Freeze the code in the durable registry BEFORE wiping: members
+    // keep the right to revive this same code (seq continues).
+    await this.#registryCall('death', { lastSeq: this.#core.lastSeq });
     // Wipe everything; sockets learn via close code 4000.
     this.#core.wipe();
     const sql = this.#state.storage.sql;
@@ -269,14 +311,6 @@ export class SenderRoomDO {
       this.#fail(ws, 'MALFORMED', 'deviceId must be base64url of its 32-byte public key');
       return;
     }
-    if (!this.#core.exists()) {
-      this.#fail(ws, 'ROOM_NOT_FOUND', 'unknown room');
-      return;
-    }
-    if (this.#core.expiry() !== 'none') {
-      this.#fail(ws, 'ROOM_EXPIRED', 'room expired');
-      return;
-    }
     const ts = msg.ts;
     if (typeof ts !== 'number' || !Number.isInteger(ts)) {
       this.#fail(ws, 'MALFORMED', 'ts must be an integer');
@@ -294,6 +328,23 @@ export class SenderRoomDO {
     }
     if (!sigOk) {
       this.#fail(ws, 'BAD_SIG', 'hello signature rejected');
+      return;
+    }
+    if (!this.#core.exists()) {
+      // Revival path (stage 2): the room was wiped. The durable
+      // registry decides whether this device may bring the code back —
+      // only a device that joined the previous incarnation (the hello
+      // signature above was verified before this call).
+      const reg = await this.#registryCall('revive', { deviceId });
+      if (!reg?.ok || typeof reg.lastSeq !== 'number') {
+        this.#fail(ws, 'ROOM_NOT_FOUND', 'unknown room');
+        return;
+      }
+      this.#core.revive(reg.lastSeq);
+      this.#persistMeta();
+    }
+    if (this.#core.expiry() !== 'none') {
+      this.#fail(ws, 'ROOM_EXPIRED', 'room expired');
       return;
     }
 
@@ -336,6 +387,7 @@ export class SenderRoomDO {
     );
     this.#persistMeta();
     if (this.#state.storage.getAlarm() !== null) await this.#state.storage.deleteAlarm(); // join revived the room
+    await this.#registryCall('member', { deviceId }); // durable membership (revival entitlement)
 
     const members: SenderMember[] = [...this.#core.members.values()].map(({ deviceId: d, pubkey: p, name: n }) => ({
       deviceId: d,

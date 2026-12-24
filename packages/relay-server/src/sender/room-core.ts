@@ -70,6 +70,21 @@ export class SenderRoomCore {
   }
 
   /**
+   * Stage-2 revival: recreate a wiped room from the durable registry
+   * (membership was pre-verified by the caller). Fresh lifetime clock,
+   * empty history (clients hydrate from their local archives), but seq
+   * CONTINUES after the previous incarnation so clients never confuse
+   * new entries with archived ones.
+   */
+  revive(lastSeq: number): void {
+    this.createdAt = this.#now();
+    this.lastLeaveAt = null;
+    this.members.clear();
+    this.history.length = 0;
+    this.lastSeq = Math.max(0, Math.floor(lastSeq));
+  }
+
+  /**
    * Membership join. A duplicate deviceId (same device reconnecting,
    * e.g. two tabs) replaces the previous entry — callers evict its old
    * socket. Revives a room inside the grace window.
@@ -94,8 +109,9 @@ export class SenderRoomCore {
 
   /**
    * Room expiry state: `grace` = empty beyond the grace window
-   * (joinable state decayed), `hard` = 24 h lifetime cap exceeded —
-   * the relay wipes the room either way.
+   * (joinable state decayed), `hard` = 7-day lifetime cap exceeded —
+   * the relay wipes the room either way. Afterwards the durable
+   * registry lets a signed member revive the same code.
    */
   expiry(): RoomExpiry {
     if (this.createdAt === null) return 'grace'; // never created → nothing to keep

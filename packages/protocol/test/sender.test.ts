@@ -143,3 +143,60 @@ describe('validateSenderEnvelope (relay-side structural checks)', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Room-code normalization / validation — regression guards for the
+// navigation-sink fix (CodeQL js/xss-through-dom): every value that can
+// reach a URL-navigation sink must come from this allowlist.
+// ---------------------------------------------------------------------------
+
+describe('room-code normalization and validation', () => {
+  it('isRoomCode accepts exactly SENDER_ALPHABET × SENDER_CODE_LENGTH', () => {
+    expect(SENDER_ALPHABET.length).toBe(32);
+    for (const ch of SENDER_ALPHABET) {
+      expect(isRoomCode(ch.repeat(SENDER_CODE_LENGTH))).toBe(true);
+      expect(isRoomCode(ch)).toBe(false); // wrong length
+    }
+  });
+
+  it('isRoomCode rejects the Crockford confusables and wrong lengths', () => {
+    for (const ch of ['I', 'L', 'O', 'U']) {
+      expect(isRoomCode(ch.repeat(SENDER_CODE_LENGTH))).toBe(false);
+    }
+    expect(isRoomCode('0'.repeat(SENDER_CODE_LENGTH - 1))).toBe(false);
+    expect(isRoomCode('0'.repeat(SENDER_CODE_LENGTH + 1))).toBe(false);
+    expect(isRoomCode('')).toBe(false);
+    expect(isRoomCode('abc123')).toBe(false); // lowercase — not normalized
+  });
+
+  it('normalizeRoomCode returns only allowlisted codes (200 generated)', () => {
+    for (let i = 0; i < 200; i++) {
+      const code = normalizeRoomCode(generateRoomCode());
+      expect(code).not.toBeNull();
+      expect(isRoomCode(code as string)).toBe(true);
+    }
+  });
+
+  it('normalizeRoomCode maps separators and confusables before validating', () => {
+    expect(normalizeRoomCode('ab-cd.ef')).toBe('ABCDEF');
+    expect(normalizeRoomCode('abo123')).toBe('AB0123'); // O → 0
+    expect(normalizeRoomCode('ILou11')).toBe('110V11'); // I→1, L→1, O→0, U→V
+    expect(normalizeRoomCode('7F 2K 9M')).toBe('7F2K9M');
+    expect(normalizeRoomCode('abc')).toBeNull();
+  });
+
+  it('normalizeRoomCode rejects URL-shaped garbage', () => {
+    expect(normalizeRoomCode('javascript:alert(1)')).toBeNull();
+    expect(normalizeRoomCode('https://evil.test/sender/ABC123')).toBeNull();
+    expect(normalizeRoomCode('/sender/ABC123')).toBeNull();
+  });
+
+  it('normalizeRoomCode caps input length at 64 chars', () => {
+    // 64 chars total: the cap allows it, normalization strips the padding
+    // and the code still survives — boundary is inclusive.
+    expect(normalizeRoomCode('7F2K9M' + ' '.repeat(58))).toBe('7F2K9M');
+    // 65 chars: rejected by the length cap before any replacement runs.
+    expect(normalizeRoomCode('7F2K9M' + ' '.repeat(59))).toBeNull();
+    expect(normalizeRoomCode('0'.repeat(65))).toBeNull();
+  });
+});
