@@ -407,3 +407,109 @@ secret = client.pull_text("&lt;whole-url-including-#key&gt;")   # one GET, decry
 </html>
 `;
 }
+
+/**
+ * `GET /help` — human-friendly documentation page. Covers use cases,
+ * examples, FAQ and security model. Static HTML; no scripts.
+ */
+export function renderHelpPage(): string {
+  return `${head('t2em — Help & Documentation')}
+<body>
+<div class="site-header">
+  <h1>${LOGO_LINK}</h1>
+  <p class="tagline">Zero-knowledge one-time secrets — documentation for humans.</p>
+</div>
+<main>
+
+<section class="card">
+  <p class="section-label">What is t2em?</p>
+  <h2>Ephemeral zero-knowledge secret delivery</h2>
+  <p>t2em lets you send a secret (API key, password, token) via a single link. The server stores only an encrypted envelope — it <strong>never</strong> sees the plaintext, the encryption key, or any metadata. Each link works <strong>exactly once</strong>: the first successful open reveals the secret and destroys the drop permanently.</p>
+  <ul>
+    <li><strong>Burn after read</strong> — the encrypted envelope is deleted on first GET (or after TTL: 60&ndash;900 seconds).</li>
+    <li><strong>Zero-knowledge</strong> — encryption happens locally in your browser; the key never touches the server.</li>
+    <li><strong>No accounts</strong> — no signup, no email, no tracking. Just paste and share.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <p class="section-label">Quick start</p>
+  <h2>Send a secret in 30 seconds</h2>
+  <ol>
+    <li>Open <a href="/">t2em.com</a></li>
+    <li>Paste your secret (API key, password, .env value, etc.)</li>
+    <li>Choose TTL (60 seconds to 15 minutes) and whether to burn after first read</li>
+    <li>Click <strong>Create secure link</strong></li>
+    <li>Share the full URL (including the <code>#key</code> fragment) with the recipient</li>
+  </ol>
+  <p>The recipient opens the link — sees the secret once — and the drop is destroyed. If they don't open it within the TTL, it expires automatically.</p>
+</section>
+
+<section class="card">
+  <p class="section-label">Use cases</p>
+  <h2>When to use t2em</h2>
+  <ul>
+    <li><strong>Sharing API keys</strong> — send a production key without exposing it in chat history or email.</li>
+    <li><strong>CI/CD secrets</strong> — pass credentials to a build agent or teammate temporarily.</li>
+    <li><strong>One-time passwords</strong> — deliver initial passwords for new accounts.</li>
+    <li><strong>Cross-device transfer</strong> — move a token between your own devices without cloud sync.</li>
+    <li><strong>Agent-to-human handoff</strong> — an AI agent generates a credential and delivers it via a single-use link.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <p class="section-label">Security model</p>
+  <h2>How t2em protects your secrets</h2>
+  <ul>
+    <li><strong>Local encryption</strong> — AES-256-GCM encryption happens in your browser before anything is sent.</li>
+    <li><strong>Key in URL fragment</strong> — the decryption key lives after <code>#</code> in the URL. Browsers never send fragments to servers (RFC 3986).</li>
+    <li><strong>No logging</strong> — the relay stores no plaintext, keys, IP addresses, or user agents.</li>
+    <li><strong>Strict CSP</strong> — the Web UI runs under Content-Security-Policy with <code>script-src 'self'</code>, no inline scripts.</li>
+    <li><strong>Anti-enumeration</strong> — 404 responses are identical for "not found", "expired", and "already read".</li>
+  </ul>
+</section>
+
+<section class="card">
+  <p class="section-label">Important reminders</p>
+  <h2>What you need to know</h2>
+  <ul>
+    <li><strong>The full URL is the secret.</strong> Anyone who has the complete link (including <code>#key</code>) can read the drop. Send it through a channel you control.</li>
+    <li><strong>Some messengers strip <code>#fragments</code>.</strong> If the recipient's tool removed the <code>#…</code> part, the key is unrecoverable — ask for a new link.</li>
+    <li><strong>Burn-after-read is irreversible.</strong> Once opened, the drop is gone. There is no "undo".</li>
+    <li><strong>TTL is your safety net.</strong> If the link leaks but is never opened, it dies when the TTL expires (max 15 minutes).</li>
+  </ul>
+</section>
+
+<section class="card">
+  <p class="section-label">FAQ</p>
+  <h2>Frequently asked questions</h2>
+  <p><strong>Q: Can I recover a drop after it's been read?</strong><br>A: No. Burn-after-read is permanent. Create a new link if needed.</p>
+  <p><strong>Q: What happens if nobody opens the link?</strong><br>A: It expires when the TTL runs out (60&ndash;900 seconds). The encrypted envelope is then deleted automatically.</p>
+  <p><strong>Q: Is t2em end-to-end encrypted?</strong><br>A: Yes. Encryption happens locally in your browser. The server only stores ciphertext — it cannot decrypt anything.</p>
+  <p><strong>Q: Can I send multiple secrets in one link?</strong><br>A: Each drop holds one secret. Create separate links for multiple values.</p>
+  <p><strong>Q: Does t2em work on mobile?</strong><br>A: Yes — any modern browser works. The Web UI is responsive and requires no app installation.</p>
+  <p><strong>Q: How is this different from a password manager's sharing feature?</strong><br>A: t2em is stateless and ephemeral — no accounts, no storage, no history. Perfect for one-time transfers where you want zero trace.</p>
+</section>
+
+<section class="card">
+  <p class="section-label">For developers</p>
+  <h2>CLI, SDK, and API</h2>
+  <p>t2em also offers programmatic access for automation and scripting:</p>
+  <table>
+    <tr><th>Tool</th><th>Install</th><th>Use case</th></tr>
+    <tr><td><strong>CLI</strong></td><td><code>npm install -g @t2em/cli</code></td><td>Shell scripts, CI/CD pipelines</td></tr>
+    <tr><td><strong>Python SDK</strong></td><td><code>pip install t2em</code></td><td>Python automation (≥ 3.10)</td></tr>
+    <tr><td><strong>MCP server</strong></td><td><code>npm install -g @t2em/mcp</code></td><td>AI agents with MCP clients</td></tr>
+  </table>
+  <p>Full documentation: <a href="https://github.com/me2em-org/t2em">github.com/me2em-org/t2em</a></p>
+  <p>For AI agent instructions, see the <a href="/for-agents">For Agents guide</a>.</p>
+</section>
+
+</main>
+<footer>
+  <p class="note">t2em: zero-knowledge, one-time secrets. The relay stores ciphertext only — never plaintext, never keys.</p>
+</footer>
+</body>
+</html>
+`;
+}
