@@ -229,6 +229,9 @@ export class SenderRoomDO {
         case 'rewrap':
           await this.#rewrap(att, msg);
           break;
+        case 'rewrap_req':
+          this.#rewrapReq(ws, att, msg);
+          break;
         default:
           this.#fail(ws, 'MALFORMED', 'unknown message type');
       }
@@ -428,7 +431,7 @@ export class SenderRoomDO {
     }
     let envelope: SenderEnvelope;
     try {
-      envelope = validateSenderEnvelope(msg.envelope, { maxWraps: SENDER_MAX_MEMBERS - 1 });
+      envelope = validateSenderEnvelope(msg.envelope, { maxWraps: SENDER_MAX_MEMBERS });
     } catch (err) {
       if (err instanceof SenderValidationError) this.#fail(ws, err.code as SenderErrorCode, 'envelope rejected');
       else this.#fail(ws, 'MALFORMED', 'envelope rejected');
@@ -472,6 +475,25 @@ export class SenderRoomDO {
       const out: SenderServerMessage = { type: 'rewrap', seq, from: att.deviceId, iv, ct };
       target.send(JSON.stringify(out));
     }
+  }
+
+  /**
+   * Late-catch-up request: broadcast the locked seqs to every OTHER
+   * member; those holding plaintext + envelope answer with `rewrap`
+   * frames. Envelope-shaped only — no plaintext ever touches the DO.
+   */
+  #rewrapReq(
+    ws: WebSocket,
+    att: SocketAttachment,
+    msg: Extract<SenderClientMessage, { type: 'rewrap_req' }>,
+  ): void {
+    if (!att?.deviceId) return; // silent: nothing to protect here
+    if (!Array.isArray(msg.seqs)) return;
+    const seqs = [...new Set(msg.seqs)]
+      .filter((s) => typeof s === 'number' && Number.isInteger(s) && s >= 0 && s <= this.#core.lastSeq)
+      .slice(0, 50);
+    if (seqs.length === 0) return;
+    this.#broadcastExcept(ws, { type: 'rewrap_req', from: att.deviceId, seqs });
   }
 
   // -- helpers ---------------------------------------------------------------

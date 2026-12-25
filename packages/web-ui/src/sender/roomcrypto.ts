@@ -46,13 +46,15 @@ export class RoomCrypto {
   }
 
   /** Precompute the pairwise secret + wrap key for a peer (idempotent). */
-  async ensurePeer(pubB64u: string): Promise<void> {
-    if (this.#wrapKeys.has(pubB64u)) return;
+  async ensurePeer(pubB64u: string): Promise<CryptoKey> {
+    const cached = this.#wrapKeys.get(pubB64u);
+    if (cached) return cached;
     const secret = await this.#handle.deriveSharedSecret(b64uDecodeStrict(pubB64u));
     const wrapKeyBytes = await hkdfWithInfo(secret, encodeUtf8(this.#roomCode), SENDER_WRAP_INFO, 32);
     const key = await importAeadKey(wrapKeyBytes);
     this.#secrets.set(pubB64u, secret);
     this.#wrapKeys.set(pubB64u, key);
+    return key;
   }
 
   /** Precompute wrap keys for the whole member list (minus self). */
@@ -62,12 +64,22 @@ export class RoomCrypto {
     }
   }
 
-  /** Encrypt `plaintext` with a fresh DEK wrapped for every peer. */
+  /**
+   * Encrypt `plaintext` with a fresh DEK wrapped for every peer AND
+   * for the sender itself. The self-wrap (ECDH with the own public
+   * key is a valid pairwise secret) is what lets the sender re-read,
+   * re-archive and re-wrap their own entries later — from history
+   * replay, after a refresh, or on another device. Without it the
+   * sender's own feed showed "waiting for the decryption key" and
+   * their entries could never be re-wrapped for late joiners.
+   */
   async buildEnvelope(plaintext: string, members: readonly SenderMember[]): Promise<SenderEnvelope> {
     const dek = generateFileKey();
     const dekKey = await importAeadKey(dek);
     const payload = await encryptAead(dekKey, encodeUtf8(plaintext));
-    const wraps = [];
+    const selfKey = await this.ensurePeer(this.#deviceId);
+    const selfWrap = await encryptAead(selfKey, dek);
+    const wraps = [{ to: this.#deviceId, iv: b64uEncode(selfWrap.iv), ct: b64uEncode(selfWrap.ciphertext) }];
     for (const m of members) {
       if (m.deviceId === this.#deviceId) continue;
       const key = this.#wrapKeys.get(m.pubkey);

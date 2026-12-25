@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Identity } from '@me2em/core';
-import { normalizeRoomCode, type SenderMember } from '@t2em/protocol';
+import { normalizeRoomCode, validateSenderEnvelope, type SenderMember } from '@t2em/protocol';
 import { RoomCrypto } from '../src/sender/roomcrypto.js';
 
 async function device(seedByte: number, name: string): Promise<{ member: SenderMember; crypto: RoomCrypto }> {
@@ -44,7 +44,8 @@ describe('DEK envelopes (Sender ТЗ §4)', () => {
     const env = await a.crypto.buildEnvelope('secret-token-αβγ', [a.member, b.member, c.member]);
     expect(env.v).toBe(1);
     expect(env.senderId).toBe(a.member.deviceId);
-    expect(env.wraps).toHaveLength(2); // everyone except the sender
+    expect(env.wraps).toHaveLength(3); // self-wrap + b + c
+    expect(await a.crypto.openEnvelope(env)).toBe('secret-token-αβγ'); // self-wrap: sender re-reads own entry
     expect(await b.crypto.openEnvelope(env)).toBe('secret-token-αβγ');
     expect(await c.crypto.openEnvelope(env)).toBe('secret-token-αβγ');
   });
@@ -91,5 +92,25 @@ describe('late joiner re-wrap (Sender ТЗ §5 history catch-up)', () => {
     const outsider = await device(4, 'X');
     const env = await a.crypto.buildEnvelope('private', [a.member]);
     await expect(outsider.crypto.rewrapFor(env, outsider.member)).rejects.toThrow(/cannot read/);
+  });
+});
+
+describe('self-wrap (sender reads and re-wraps their own entries)', () => {
+  it('a solo paste carries a single self-wrap, validates, and opens for the sender', async () => {
+    const a = await device(1, 'A');
+    const env = await a.crypto.buildEnvelope('solo note', []);
+    expect(env.wraps).toHaveLength(1);
+    expect(env.wraps[0]?.to).toBe(a.member.deviceId);
+    // The relay accepts the solo-room paste (0 recipient wraps).
+    expect(() => validateSenderEnvelope(env)).not.toThrow();
+    expect(await a.crypto.openEnvelope(env)).toBe('solo note');
+  });
+
+  it('the sender re-wraps their OWN envelope for a late joiner', async () => {
+    const a = await device(1, 'A');
+    const late = await device(5, 'Late');
+    const env = await a.crypto.buildEnvelope('mine', [a.member]);
+    const { seqWire } = await a.crypto.rewrapFor(env, late.member);
+    expect(await late.crypto.openRewrapped(env, a.member.deviceId, seqWire.iv, seqWire.ct)).toBe('mine');
   });
 });

@@ -170,8 +170,11 @@ export interface SenderWrap {
 /**
  * Sender paste envelope — the ONLY thing the relay persists. Payload
  * is encrypted with a fresh per-message DEK (`generateFileKey`);
- * `wraps` carry that DEK to every other current member under the
- * pairwise wrap key (`hkdfWithInfo(secret, roomCode, SENDER_WRAP_INFO)`).
+ * `wraps` carry that DEK to current members under the pairwise wrap
+ * key (`hkdfWithInfo(secret, roomCode, SENDER_WRAP_INFO)`) — including
+ * a SELF-wrap: the sender must be able to re-read, re-archive and
+ * re-wrap their own entries on any device (history replay, revival).
+ * A lone sender may legally send zero wraps (solo-room paste).
  */
 export interface SenderEnvelope {
   v: typeof SENDER_PROTOCOL_VERSION;
@@ -200,7 +203,7 @@ export function validateSenderEnvelope(
   value: unknown,
   opts: { maxWraps?: number; maxPayloadBytes?: number } = {},
 ): SenderEnvelope {
-  const maxWraps = opts.maxWraps ?? SENDER_MAX_MEMBERS - 1;
+  const maxWraps = opts.maxWraps ?? SENDER_MAX_MEMBERS;
   const maxPayload = opts.maxPayloadBytes ?? SENDER_MAX_PAYLOAD_BYTES;
   if (typeof value !== 'object' || value === null) {
     throw new SenderValidationError('MALFORMED', 'envelope must be an object');
@@ -225,8 +228,8 @@ export function validateSenderEnvelope(
   if (ctBytes > maxPayload + 16) {
     throw new SenderValidationError('PAYLOAD_TOO_LARGE', `payload exceeds ${maxPayload} bytes`);
   }
-  if (!Array.isArray(v.wraps) || v.wraps.length === 0 || v.wraps.length > maxWraps) {
-    throw new SenderValidationError('MALFORMED', `wraps must hold 1..${maxWraps} entries`);
+  if (!Array.isArray(v.wraps) || v.wraps.length > maxWraps) {
+    throw new SenderValidationError('MALFORMED', `wraps must hold 0..${maxWraps} entries`);
   }
   for (const w of v.wraps) {
     if (typeof w !== 'object' || w === null) {
@@ -299,7 +302,13 @@ export type SenderClientMessage =
       after?: number;
     }
   | { type: 'paste'; envelope: SenderEnvelope }
-  | { type: 'rewrap'; seq: number; to: Base64Url; iv: Base64Url; ct: Base64Url };
+  | { type: 'rewrap'; seq: number; to: Base64Url; iv: Base64Url; ct: Base64Url }
+  | {
+      /** Ask present members to re-wrap specific locked seqs for me
+       *  (late-joiner catch-up that missed the arrival burst). */
+      type: 'rewrap_req';
+      seqs: number[];
+    };
 
 /** DO → client messages. */
 export type SenderServerMessage =
@@ -324,5 +333,12 @@ export type SenderServerMessage =
       from: Base64Url;
       iv: Base64Url;
       ct: Base64Url;
+    }
+  | {
+      type: 'rewrap_req';
+      /** Requester device id — stamped by the relay from the socket
+       *  attachment, never trusted from the wire. */
+      from: Base64Url;
+      seqs: number[];
     }
   | { type: 'error'; code: SenderErrorCode; message?: string };

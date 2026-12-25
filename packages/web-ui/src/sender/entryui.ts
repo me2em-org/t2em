@@ -55,14 +55,33 @@ export function initEntry(): void {
   }
 
   if (joinBtn && codeInput) {
-    joinBtn.addEventListener('click', goJoin);
+    // The redesigned markup ships the Join button `disabled` inside a
+    // <form>: enable it once there is a candidate code, and route the
+    // form submission (Enter key or click) through goJoin(). Without
+    // the submit hook the form's default GET navigation would simply
+    // reload the entry page — the reported "no redirect" bug.
+    joinBtn.disabled = codeInput.value.trim().length === 0;
     codeInput.addEventListener('input', () => {
       if (codeInput.value) codeInput.value = codeInput.value.toUpperCase();
+      joinBtn.disabled = codeInput.value.trim().length === 0;
       if (errorEl) errorEl.hidden = true;
     });
     codeInput.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') goJoin();
+      if (ev.key !== 'Enter') return;
+      // preventDefault stops the form's default GET navigation (the
+      // reported "no redirect" bug — it just reloaded this page).
+      ev.preventDefault();
+      goJoin();
     });
+    const joinForm = byId<HTMLFormElement>('sender-join-form');
+    if (joinForm) {
+      joinForm.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        goJoin();
+      });
+    } else {
+      joinBtn.addEventListener('click', goJoin); // legacy markup fallback
+    }
     // Shared link / QR prefill: ?code=7F2K9M
     const prefill = normalizeRoomCode(new URLSearchParams(location.search).get('code') ?? '');
     if (prefill && ROOM_CODE_RE.test(prefill)) {

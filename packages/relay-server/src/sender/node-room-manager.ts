@@ -179,6 +179,9 @@ export class InMemorySenderRoomManager {
         case 'rewrap':
           this.handleRewrap(room, att, msg);
           break;
+        case 'rewrap_req':
+          this.handleRewrapReq(room, ws, att, msg);
+          break;
         default:
           this.fail(ws, 'MALFORMED', 'unknown message type');
       }
@@ -328,7 +331,7 @@ export class InMemorySenderRoomManager {
 
     let envelope: SenderEnvelope;
     try {
-      envelope = validateSenderEnvelope(msg.envelope, { maxWraps: SENDER_MAX_MEMBERS - 1 });
+      envelope = validateSenderEnvelope(msg.envelope, { maxWraps: SENDER_MAX_MEMBERS });
     } catch (err) {
       if (err instanceof SenderValidationError) this.fail(ws, err.code as SenderErrorCode, 'envelope rejected');
       else this.fail(ws, 'MALFORMED', 'envelope rejected');
@@ -372,6 +375,30 @@ export class InMemorySenderRoomManager {
     if (target) {
       const out: SenderServerMessage = { type: 'rewrap', seq, from: att.deviceId, iv, ct };
       target.send(JSON.stringify(out));
+    }
+  }
+
+  /** Handle rewrap_req: broadcast locked seqs to the other members. */
+  private handleRewrapReq(
+    room: RoomState,
+    ws: WebSocket,
+    att: SocketAttachment,
+    msg: Extract<SenderClientMessage, { type: 'rewrap_req' }>
+  ): void {
+    if (!att?.deviceId) return; // silent: nothing to protect here
+    if (!Array.isArray(msg.seqs)) return;
+    const seqs = [...new Set(msg.seqs)]
+      .filter((s) => typeof s === 'number' && Number.isInteger(s) && s >= 0 && s <= room.core.lastSeq)
+      .slice(0, 50);
+    if (seqs.length === 0) return;
+    const data = JSON.stringify({ type: 'rewrap_req', from: att.deviceId, seqs } satisfies SenderServerMessage);
+    for (const peer of room.sockets) {
+      if (peer === ws) continue;
+      try {
+        peer.send(data);
+      } catch {
+        // closing socket — will be cleaned up on close event
+      }
     }
   }
 
