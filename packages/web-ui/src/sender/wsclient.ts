@@ -25,6 +25,7 @@ export interface RoomHandlers {
   onMemberLeft(msg: Extract<SenderServerMessage, { type: 'member_left' }>): void;
   onPaste(msg: Extract<SenderServerMessage, { type: 'paste' }>): void;
   onRewrap(msg: Extract<SenderServerMessage, { type: 'rewrap' }>): void;
+  onRewrapReq(msg: Extract<SenderServerMessage, { type: 'rewrap_req' }>): void;
   onError(code: string, message: string): void;
   onStatus(status: 'connecting' | 'online' | 'reconnecting'): void;
 }
@@ -75,6 +76,11 @@ export class RoomClient {
     this.#send({ type: 'rewrap', seq, to, iv, ct });
   }
 
+  /** Ask present members to re-wrap locked seqs for me (late catch-up). */
+  sendRewrapReq(seqs: number[]): void {
+    this.#send({ type: 'rewrap_req', seqs });
+  }
+
   #send(msg: SenderClientMessage): void {
     if (this.connected) this.#ws!.send(JSON.stringify(msg));
   }
@@ -120,6 +126,9 @@ export class RoomClient {
           break;
         case 'rewrap':
           this.#handlers.onRewrap(msg);
+          break;
+        case 'rewrap_req':
+          this.#handlers.onRewrapReq(msg);
           break;
         case 'error':
           this.#handlers.onError(msg.code, msg.message ?? msg.code);

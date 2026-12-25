@@ -97,6 +97,8 @@ export function initRoom(code: string): void {
 
   const members = new Map<string, SenderMember>();
   const entries = new Map<number, FeedEntry>();
+  /** Rewrap frames that raced ahead of the history replay (kept warm). */
+  const pendingRewraps = new Map<number, Array<{ from: string; iv: string; ct: string }>>();
   let identity: DeviceIdentity | null = null;
   let crypto: RoomCrypto | null = null;
   let client: RoomClient | null = null;
@@ -181,11 +183,12 @@ export function initRoom(code: string): void {
       senderId,
       ts,
       envelope,
-      rewraps: [],
+      rewraps: pendingRewraps.get(seq) ?? [], // arrival-race rewraps
       text: null,
       own: senderId === identity?.deviceId,
       el: el('div'),
     };
+    pendingRewraps.delete(seq);
     entries.set(seq, entry);
     void decryptEntry(entry);
     appendEntry(entry);
@@ -253,6 +256,24 @@ export function initRoom(code: string): void {
     }, 60_000);
   };
 
+  // Locked-entry rescue: rewrap frames can be lost (arrival race,
+  // offline gaps), so after every welcome the client asks present
+  // members to re-wrap whatever is still locked. Members holding the
+  // plaintext + envelope answer with `rewrap` frames.
+  let rewrapScanTimer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleRewrapScan = (): void => {
+    if (rewrapScanTimer !== null) return;
+    rewrapScanTimer = setTimeout(() => {
+      rewrapScanTimer = null;
+      const locked = [...entries.values()]
+        .filter((e) => e.text === null)
+        .map((e) => e.seq)
+        .sort((a, b) => a - b)
+        .slice(0, 50);
+      if (locked.length > 0) client?.sendRewrapReq(locked);
+    }, 2500);
+  };
+
   const handlers: RoomHandlers = {
     onWelcome: (msg) => {
       members.clear();
@@ -264,6 +285,7 @@ export function initRoom(code: string): void {
       void addRecentRoom(safeCode);
       clearExpiredRetry();
       if (expiredEl) expiredEl.hidden = true; // room revived (or was never dead)
+      scheduleRewrapScan();
     },
     onHistory: (msg) => {
       for (const item of msg.items) {
@@ -289,9 +311,36 @@ export function initRoom(code: string): void {
     },
     onRewrap: (msg) => {
       const entry = entries.get(msg.seq);
-      if (!entry || entry.text !== null) return;
+      if (!entry) {
+        // The rewrap can arrive before the history replay creates the
+        // entry — buffering keeps late-joiner catch-up deterministic.
+        const buf = pendingRewraps.get(msg.seq) ?? [];
+        if (buf.length < 32) buf.push({ from: msg.from, iv: msg.iv, ct: msg.ct });
+        pendingRewraps.set(msg.seq, buf);
+        return;
+      }
+      if (entry.text !== null) return;
       entry.rewraps.push({ from: msg.from, iv: msg.iv, ct: msg.ct });
       void decryptEntry(entry);
+    },
+    onRewrapReq: (msg) => {
+      // Another member asks for keys to locked seqs — answer for every
+      // entry I can actually read (direct wrap or archive+envelope).
+      if (!crypto || msg.from === identity?.deviceId) return;
+      const target = members.get(msg.from);
+      if (!target) return;
+      for (const seq of msg.seqs) {
+        const entry = entries.get(seq);
+        if (!entry || entry.text === null || entry.envelope === undefined) continue;
+        void (async () => {
+          try {
+            const { seqWire } = await crypto!.rewrapFor(entry.envelope!, target);
+            client?.sendRewrap(seq, target.deviceId, seqWire.iv, seqWire.ct);
+          } catch {
+            // unreadable locally — skip silently
+          }
+        })();
+      }
     },
     onError: (code, message) => {
       if (code === 'ROOM_EXPIRED') {

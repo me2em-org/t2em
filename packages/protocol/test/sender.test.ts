@@ -116,20 +116,22 @@ describe('validateSenderEnvelope (relay-side structural checks)', () => {
     expect(() =>
       validateSenderEnvelope(validEnvelope({ payload: { iv: randomKey(12), ct: huge } })),
     ).toThrow(/PAYLOAD_TOO_LARGE/);
-    expect(() => validateSenderEnvelope(validEnvelope({ wraps: [] }))).toThrow(/MALFORMED/);
+    // Zero wraps is legal since the self-wrap change: a lone sender
+    // may paste before anyone else joins (solo-room paste).
+    expect(validateSenderEnvelope(validEnvelope({ wraps: [] })).wraps).toEqual([]);
     expect(() => validateSenderEnvelope(validEnvelope({ wraps: [{ to: 'x', iv: randomKey(12), ct: randomKey(48) }] })))
       .toThrow(/INVALID_LENGTH/);
   });
 
-  it('caps the wrap count at maxWraps', () => {
-    const manyWraps = Array.from({ length: SENDER_MAX_MEMBERS }, () => ({
+  it('caps the wrap count at maxWraps (self-wrap included)', () => {
+    const manyWraps = Array.from({ length: SENDER_MAX_MEMBERS + 1 }, () => ({
       to: randomKey(32),
       iv: randomKey(12),
       ct: b64uEncode(crypto.getRandomValues(new Uint8Array(48))),
     }));
     expect(() => validateSenderEnvelope(validEnvelope({ wraps: manyWraps }))).toThrow(/MALFORMED/);
     expect(() =>
-      validateSenderEnvelope(validEnvelope({ wraps: manyWraps.slice(0, SENDER_MAX_MEMBERS - 1) })),
+      validateSenderEnvelope(validEnvelope({ wraps: manyWraps.slice(0, SENDER_MAX_MEMBERS) })),
     ).not.toThrow();
   });
 

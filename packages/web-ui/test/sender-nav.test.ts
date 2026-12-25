@@ -8,15 +8,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initEntry } from '../src/sender/entryui.js';
 
-const IDS = ['sender-create', 'sender-join', 'sender-code', 'sender-entry-error'] as const;
+const IDS = ['sender-create', 'sender-join', 'sender-code', 'sender-entry-error', 'sender-join-form'] as const;
 
 interface FakeEl {
   value: string;
   textContent: string;
   hidden: boolean;
   disabled: boolean;
-  listeners: Record<string, (ev?: { key?: string }) => void>;
-  addEventListener(type: string, fn: (ev?: { key?: string }) => void): void;
+  listeners: Record<string, (ev?: { key?: string; preventDefault?: () => void }) => void>;
+  addEventListener(type: string, fn: (ev?: { key?: string; preventDefault?: () => void }) => void): void;
 }
 
 function fakeEl(): FakeEl {
@@ -57,26 +57,37 @@ beforeEach(() => mount());
 afterEach(() => vi.unstubAllGlobals());
 
 describe('sender entry navigation sinks', () => {
-  it('join navigates for a valid hand-typed code (click)', () => {
+  it('join navigates for a valid hand-typed code (form submit / Join button)', () => {
     initEntry();
     els['sender-code'].value = '7F2K9M';
-    els['sender-join'].listeners['click']();
+    els['sender-join-form'].listeners['submit']({ preventDefault: () => {} });
     expect(assign).toHaveBeenCalledTimes(1);
     expect(assign).toHaveBeenCalledWith('/sender/7F2K9M');
     expect(els['sender-entry-error'].hidden).toBe(true);
   });
 
-  it('join navigates for a valid code via Enter', () => {
+  it('join navigates for a valid code via Enter (prevents the form reload)', () => {
     initEntry();
     els['sender-code'].value = 'ABCDEF';
-    els['sender-code'].listeners['keydown']({ key: 'Enter' });
+    els['sender-code'].listeners['keydown']({ key: 'Enter', preventDefault: () => {} });
     expect(assign).toHaveBeenCalledWith('/sender/ABCDEF');
+  });
+
+  it('the Join button starts disabled and enables once a candidate code is typed', () => {
+    initEntry();
+    expect(els['sender-join'].disabled).toBe(true);
+    els['sender-code'].value = '7F2K9M';
+    els['sender-code'].listeners['input']();
+    expect(els['sender-join'].disabled).toBe(false);
+    els['sender-code'].value = '';
+    els['sender-code'].listeners['input']();
+    expect(els['sender-join'].disabled).toBe(true);
   });
 
   it('join normalizes separators and Crockford confusables before navigating', () => {
     initEntry();
     els['sender-code'].value = 'abo123';
-    els['sender-join'].listeners['click']();
+    els['sender-join-form'].listeners['submit']({ preventDefault: () => {} });
     expect(assign).toHaveBeenCalledWith('/sender/AB0123');
   });
 
@@ -86,7 +97,7 @@ describe('sender entry navigation sinks', () => {
       assign.mockClear();
       els['sender-entry-error'].hidden = true;
       els['sender-code'].value = bad;
-      els['sender-join'].listeners['click']();
+      els['sender-join-form'].listeners['submit']({ preventDefault: () => {} });
       expect(assign).not.toHaveBeenCalled();
       expect(els['sender-entry-error'].hidden).toBe(false);
       expect(els['sender-entry-error'].textContent).toContain('6 characters');
