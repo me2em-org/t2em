@@ -8,9 +8,24 @@
  * every present member re-wraps the last SENDER_REWRAP_DEPTH entries
  * for the newcomer, and each arriving rewrap decrypts one entry.
  */
-import { SENDER_REWRAP_DEPTH, normalizeRoomCode, type SenderEnvelope, type SenderMember } from '@t2em/protocol';
+import {
+  SENDER_MAX_PAYLOAD_BYTES,
+  SENDER_MAX_TABS,
+  SENDER_REWRAP_DEPTH,
+  normalizeRoomCode,
+  roomFingerprint,
+  type SenderEnvelope,
+  type SenderMember,
+} from '@t2em/protocol';
 import { loadIdentity, saveIdentityName, type DeviceIdentity } from './identity.js';
-import { addRecentRoom, archiveGetAll, archivePut, markRecentRoomDead } from './localstore.js';
+import {
+  addRecentRoom,
+  archiveGetAll,
+  archivePut,
+  getSenderTabsPrefs,
+  markRecentRoomDead,
+  saveSenderTabsPrefs,
+} from './localstore.js';
 import { RoomCrypto } from './roomcrypto.js';
 import { RoomClient, type RoomHandlers } from './wsclient.js';
 
@@ -21,6 +36,8 @@ interface FeedEntry {
   seq: number;
   senderId: string;
   ts: number;
+  /** UI tab the entry belongs to (1 when the envelope carried none). */
+  tab: number;
   /** Absent for entries hydrated from the local archive. */
   envelope?: SenderEnvelope;
   /** Rewraps received for this entry: DEK under pairwise(me, from). */
@@ -94,6 +111,7 @@ export function initRoom(code: string): void {
   const leaveBtn = byId<HTMLButtonElement>('sender-leave');
   const expiredEl = byId('sender-expired');
   const roomErrorEl = byId('sender-room-error');
+  const tabsBarEl = byId('sender-tabs');
 
   const members = new Map<string, SenderMember>();
   const entries = new Map<number, FeedEntry>();
@@ -103,6 +121,13 @@ export function initRoom(code: string): void {
   let crypto: RoomCrypto | null = null;
   let client: RoomClient | null = null;
   let ownName = '';
+
+  // Tabs (backlog §3): each entry is tagged with a tab index at send
+  // time (rides in the envelope, so even locked entries filter right);
+  // the feed filters per tab. Tab count and names are LOCAL state.
+  let activeTab = 1;
+  let tabCount = 1;
+  const tabNames: Record<string, string> = {};
 
   const nameOf = (deviceId: string): string => members.get(deviceId)?.name ?? deviceId.slice(0, 8);
 
@@ -136,6 +161,70 @@ export function initRoom(code: string): void {
     }
   };
 
+  /**
+   * SAS recomputed LOCALLY from the live member set using the same
+   * exported `roomFingerprint` the relay runs — so every join/leave
+   * refreshes the room check on all devices immediately, without a
+   * reconnect (the old "must refresh to match" bug). The welcome
+   * value would go stale between membership changes.
+   */
+  const updateSas = (): void => {
+    if (!sasEl) return;
+    void roomFingerprint([...members.keys()]).then((sas) => {
+      if (sasEl) sasEl.textContent = `Room check: ${sas}`;
+    });
+  };
+
+  const applyTabFilter = (): void => {
+    if (!feedEl) return;
+    for (const entry of entries.values()) {
+      entry.el.style.display = entry.tab === activeTab ? '' : 'none';
+    }
+  };
+
+  const renderTabs = (): void => {
+    if (!tabsBarEl) return;
+    tabsBarEl.textContent = '';
+    for (let n = 1; n <= tabCount; n++) {
+      const tab = el('button', `tab${n === activeTab ? ' tab-active' : ''}`) as HTMLButtonElement;
+      tab.type = 'button';
+      const dot = el('span', `tab-dot tab-dot-${n}`);
+      tab.appendChild(dot);
+      const label = el('span', 'tab-name');
+      label.textContent = tabNames[String(n)] ?? `Tab${n}`;
+      tab.appendChild(label);
+      tab.addEventListener('click', () => {
+        if (n === activeTab) {
+          // Clicking the ACTIVE tab renames it (local-only preference).
+          const next = window.prompt(`Name for tab ${n}:`, label.textContent ?? '');
+          if (next !== null) {
+            tabNames[String(n)] = next.trim().slice(0, 24);
+            void saveSenderTabsPrefs({ tabCount, names: { ...tabNames } });
+          }
+        } else {
+          activeTab = n;
+        }
+        renderTabs();
+        applyTabFilter();
+      });
+      tabsBarEl.appendChild(tab);
+    }
+    if (tabCount < SENDER_MAX_TABS) {
+      const add = el('button', 'tab tab-add') as HTMLButtonElement;
+      add.type = 'button';
+      add.textContent = '+';
+      add.title = `New tab (up to ${SENDER_MAX_TABS})`;
+      add.addEventListener('click', () => {
+        tabCount += 1;
+        activeTab = tabCount;
+        void saveSenderTabsPrefs({ tabCount, names: { ...tabNames } });
+        renderTabs();
+        applyTabFilter();
+      });
+      tabsBarEl.appendChild(add);
+    }
+  };
+
   const renderEntry = (entry: FeedEntry): void => {
     const card = entry.el;
     card.textContent = '';
@@ -148,6 +237,9 @@ export function initRoom(code: string): void {
     when.textContent = timeOf(entry.ts);
     head.appendChild(who);
     head.appendChild(when);
+    const feedTabDot = el('span', `feed-tab-dot feed-tab-dot-${entry.tab}`);
+    feedTabDot.title = `Tab ${entry.tab}`;
+    head.appendChild(feedTabDot);
     const body = el('div', 'feed-text');
     if (entry.text === null) {
       card.classList.add('feed-card-locked');
@@ -164,6 +256,7 @@ export function initRoom(code: string): void {
   const appendEntry = (entry: FeedEntry): void => {
     if (!feedEl) return;
     renderEntry(entry);
+    entry.el.style.display = entry.tab === activeTab ? '' : 'none';
     feedEl.appendChild(entry.el);
     feedEl.scrollTop = feedEl.scrollHeight;
   };
@@ -182,6 +275,7 @@ export function initRoom(code: string): void {
       seq,
       senderId,
       ts,
+      tab: envelope.tab ?? 1,
       envelope,
       rewraps: pendingRewraps.get(seq) ?? [], // arrival-race rewraps
       text: null,
@@ -202,7 +296,14 @@ export function initRoom(code: string): void {
       if (direct !== null) {
         entry.text = direct;
         renderEntry(entry);
-        void archivePut({ code: safeCode, seq: entry.seq, senderId: entry.senderId, ts: entry.ts, text: direct });
+        void archivePut({
+          code: safeCode,
+          seq: entry.seq,
+          senderId: entry.senderId,
+          ts: entry.ts,
+          text: direct,
+          tab: entry.tab,
+        });
         return;
       }
       for (const rw of entry.rewraps) {
@@ -210,7 +311,14 @@ export function initRoom(code: string): void {
         if (opened !== null) {
           entry.text = opened;
           renderEntry(entry);
-          void archivePut({ code: safeCode, seq: entry.seq, senderId: entry.senderId, ts: entry.ts, text: opened });
+          void archivePut({
+            code: safeCode,
+            seq: entry.seq,
+            senderId: entry.senderId,
+            ts: entry.ts,
+            text: opened,
+            tab: entry.tab,
+          });
           return;
         }
       }
@@ -279,7 +387,7 @@ export function initRoom(code: string): void {
       members.clear();
       for (const m of msg.members) members.set(m.deviceId, m);
       void crypto?.ensurePeers(msg.members);
-      if (sasEl) sasEl.textContent = `Room check: ${msg.sas}`;
+      updateSas(); // local recompute — matches the relay byte-for-byte
       renderMembers();
       setStatus('status-online', 'Connected');
       void addRecentRoom(safeCode);
@@ -297,6 +405,7 @@ export function initRoom(code: string): void {
       members.set(msg.member.deviceId, msg.member);
       void crypto?.ensurePeer(msg.member.pubkey).then(() => renderMembers());
       renderMembers();
+      updateSas();
       addSystemLine(`${msg.member.name} joined`);
       rewrapForNewcomer(msg.member);
     },
@@ -304,7 +413,19 @@ export function initRoom(code: string): void {
       const gone = members.get(msg.deviceId);
       members.delete(msg.deviceId);
       renderMembers();
+      updateSas();
       if (gone) addSystemLine(`${gone.name} left`);
+    },
+    onMemberUpdated: (msg) => {
+      const prev = members.get(msg.deviceId);
+      if (!prev) return;
+      members.set(msg.deviceId, { ...prev, name: msg.name });
+      if (msg.deviceId === identity?.deviceId) {
+        ownName = msg.name;
+        identity.name = msg.name;
+      }
+      renderMembers();
+      if (prev.name !== msg.name) addSystemLine(`${prev.name} is now known as ${msg.name}`);
     },
     onPaste: (msg) => {
       handleEntry(msg.seq, msg.envelope.senderId, Date.now(), msg.envelope);
@@ -360,12 +481,21 @@ export function initRoom(code: string): void {
     },
   };
 
+  /** Plaintext byte cap (GCM tag leaves 16 bytes under the payload limit). */
+  const tooLarge = (text: string): boolean => new TextEncoder().encode(text).length > SENDER_MAX_PAYLOAD_BYTES - 16;
+
   const send = (): void => {
     const text = composerEl?.value ?? '';
     if (!text.trim() || !crypto || !client || !client.connected) return;
+    if (tooLarge(text)) {
+      // Pre-check with a clear message instead of a late relay
+      // PAYLOAD_TOO_LARGE error the sender could easily miss.
+      showError('Too large for one entry — the limit is 100 KB. Split it into several parts.');
+      return;
+    }
     const peers = [...members.values()];
     void crypto
-      .buildEnvelope(text, peers)
+      .buildEnvelope(text, peers, { tab: activeTab })
       .then((envelope) => client!.sendPaste(envelope))
       .then(() => {
         if (composerEl) composerEl.value = '';
@@ -383,6 +513,7 @@ export function initRoom(code: string): void {
         seq: msg.seq,
         senderId: msg.senderId,
         ts: msg.ts,
+        tab: msg.tab ?? 1,
         rewraps: [],
         text: msg.text,
         own: msg.senderId === identity?.deviceId,
@@ -400,6 +531,12 @@ export function initRoom(code: string): void {
     crypto = new RoomCrypto(id.handle, id.deviceId, safeCode);
     client = new RoomClient(safeCode, id, handlers);
     renderMembers();
+    void getSenderTabsPrefs().then((prefs) => {
+      tabCount = Math.min(prefs.tabCount, SENDER_MAX_TABS);
+      for (const [k, v] of Object.entries(prefs.names)) tabNames[k] = v;
+      renderTabs();
+      applyTabFilter();
+    });
     await hydrateFromArchive(); // local history first — server replay fills the gaps
     client.start();
   });
@@ -417,8 +554,12 @@ export function initRoom(code: string): void {
     const text = ev.clipboardData?.getData('text/plain');
     if (!text || !crypto || !client || !client.connected) return;
     ev.preventDefault();
+    if (tooLarge(text)) {
+      showError('Too large for one entry — the limit is 100 KB. Split it into several parts.');
+      return;
+    }
     void crypto
-      .buildEnvelope(text, [...members.values()])
+      .buildEnvelope(text, [...members.values()], { tab: activeTab })
       .then((envelope) => client!.sendPaste(envelope))
       .catch(() => showError('Could not send the pasted content.'));
   });
@@ -450,6 +591,9 @@ export function initRoom(code: string): void {
     identity!.name = ownName;
     void saveIdentityName(ownName).then(() => {
       renderMembers();
+      // Live rename: the relay stamps the deviceId and rebroadcasts
+      // member_updated — other members' chips refresh without a reload.
+      client?.sendRename(ownName);
     });
   });
 

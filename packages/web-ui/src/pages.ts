@@ -224,6 +224,7 @@ export function renderSenderRoomPage(code: string): string {
   <p class="note">Compare the room check string with other members out-of-band to rule out key substitution. It is optional and changes as devices join.</p>
 </section>
 <section class="card">
+  <div class="tabs" id="sender-tabs"></div>
   <div class="feed" id="sender-feed"></div>
   <label for="sender-composer">Compose — or just press Ctrl+V anywhere on this page</label>
   <textarea id="sender-composer" placeholder="Paste or type, then send…"></textarea>
@@ -238,7 +239,7 @@ export function renderSenderRoomPage(code: string): string {
 <noscript><p class="error">JavaScript is required: encryption happens locally in your browser.</p></noscript>
 </main>
 <footer>
-  <p class="note">Click a card to copy it. Click your device name to rename it. Nothing here is stored in plaintext anywhere.</p>
+  <p class="note">Click a card to copy it. Click your device name to rename it (updates on other devices live). Tabs: click to switch, click the active tab again to rename it, "+" adds up to 5 — entries stay in the tab they were sent to. Nothing here is stored in plaintext anywhere.</p>
 </footer>
 <script src="/sender.js"></script>
 </body>
