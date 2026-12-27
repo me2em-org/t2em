@@ -232,6 +232,16 @@ export class SenderRoomDO {
         case 'rewrap_req':
           this.#rewrapReq(ws, att, msg);
           break;
+        case 'rename':
+          this.#rename(ws, att, msg);
+          break;
+        case 'ping':
+          // Liveness probe: answer without touching room state. Wakes
+          // the DO from hibernation (~20:1 billed like a request — the
+          // 45 s client interval is the deliberate trade-off for
+          // detecting dead sockets that never fire `close`).
+          ws.send(JSON.stringify({ type: 'pong', ts: this.#core.now() } satisfies SenderServerMessage));
+          break;
         default:
           this.#fail(ws, 'MALFORMED', 'unknown message type');
       }
@@ -494,6 +504,28 @@ export class SenderRoomDO {
       .slice(0, 50);
     if (seqs.length === 0) return;
     this.#broadcastExcept(ws, { type: 'rewrap_req', from: att.deviceId, seqs });
+  }
+
+  /**
+   * Display-name update: the relay trusts only the socket-attached
+   * identity, sanitizes, persists and rebroadcasts — every member's
+   * member chip refreshes without a reconnect (hello still carries the
+   * fresh name for cold rooms and revival).
+   */
+  #rename(
+    ws: WebSocket,
+    att: SocketAttachment,
+    msg: Extract<SenderClientMessage, { type: 'rename' }>,
+  ): void {
+    if (!att?.deviceId || !this.#core.members.has(att.deviceId)) {
+      this.#fail(ws, 'MALFORMED', 'hello first');
+      return;
+    }
+    const name = sanitizeName(msg.name);
+    const member = this.#core.members.get(att.deviceId)!;
+    member.name = name;
+    this.#state.storage.sql.exec(`UPDATE members SET name = ? WHERE deviceId = ?`, name, att.deviceId);
+    this.#broadcastExcept(null, { type: 'member_updated', deviceId: att.deviceId, name });
   }
 
   // -- helpers ---------------------------------------------------------------

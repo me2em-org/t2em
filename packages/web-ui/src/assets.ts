@@ -319,6 +319,30 @@ button.btn-chip-dead { text-decoration: line-through; opacity: .45; }
 .feed-time { color: hsl(var(--muted-foreground)); }
 .feed-text { white-space: pre-wrap; font-size: .95rem; margin-top: .15rem; }
 .feed-system { text-align: center; color: hsl(var(--muted-foreground)); font-size: .8rem; }
+/* Sender tabs — per-entry E2E tag, local-only tab prefs (backlog §3) */
+.tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .4rem; }
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .3rem .7rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 2rem;
+  background: transparent;
+  cursor: pointer;
+  font-size: .85rem;
+  color: hsl(var(--foreground));
+}
+.tab:hover { border-color: hsl(var(--ring) / .5); }
+.tab-active { border-color: hsl(var(--primary)); background: hsl(var(--accent)); }
+.tab-add { padding: .3rem .8rem; font-weight: 700; }
+.tab-dot { width: .6rem; height: .6rem; border-radius: 50%; display: inline-block; }
+.tab-dot-1, .feed-tab-dot-1 { background: hsl(130 60% 45%); }
+.tab-dot-2, .feed-tab-dot-2 { background: hsl(30 90% 50%); }
+.tab-dot-3, .feed-tab-dot-3 { background: hsl(210 80% 55%); }
+.tab-dot-4, .feed-tab-dot-4 { background: hsl(275 65% 60%); }
+.tab-dot-5, .feed-tab-dot-5 { background: hsl(330 70% 55%); }
+.feed-tab-dot { width: .5rem; height: .5rem; border-radius: 50%; display: inline-block; align-self: center; }
 /* Hero actions (sender entry) — instant-paste style */
 .hero-actions { display: flex; flex-direction: column; gap: 1rem; margin: 1.5rem 0; align-items: center; }
 .btn-lg { padding: .75rem 2rem; font-size: 1.05rem; border-radius: .75rem; }

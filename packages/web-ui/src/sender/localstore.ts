@@ -41,6 +41,8 @@ export interface ArchivedMessage {
   senderId: string;
   ts: number;
   text: string;
+  /** UI tab the entry was posted into (absent for pre-tabs entries → 1). */
+  tab?: number;
 }
 
 interface ArchiveRow {
@@ -206,13 +208,20 @@ async function unseal(key: CryptoKey, iv: string, ct: string): Promise<string> {
  * Store a decrypted entry for one room. Same (code, seq) overwrites —
  * the archive mirrors the server-side feed ordering.
  */
-export async function archivePut(msg: { code: string; seq: number; senderId: string; ts: number; text: string }): Promise<void> {
+export async function archivePut(msg: {
+  code: string;
+  seq: number;
+  senderId: string;
+  ts: number;
+  text: string;
+  tab?: number;
+}): Promise<void> {
   if (!hasIdb() || !ROOM_CODE_RE.test(msg.code) || !Number.isSafeInteger(msg.seq)) return;
   try {
     const db = await openDb();
     try {
       const key = await archiveKey(db);
-      const { iv, ct } = await seal(key, { senderId: msg.senderId, ts: msg.ts, text: msg.text });
+      const { iv, ct } = await seal(key, { senderId: msg.senderId, ts: msg.ts, text: msg.text, tab: msg.tab ?? 1 });
       const row: ArchiveRow = { id: `${msg.code}:${msg.seq}`, code: msg.code, seq: msg.seq, iv, ct };
       await txPut(db, ARCHIVE_STORE, row);
     } finally {
@@ -235,8 +244,13 @@ export async function archiveGetAll(code: string): Promise<ArchivedMessage[]> {
       const out: ArchivedMessage[] = [];
       for (const row of rows) {
         try {
-          const payload = JSON.parse(await unseal(key, row.iv, row.ct)) as { senderId: string; ts: number; text: string };
-          out.push({ seq: row.seq, senderId: payload.senderId, ts: payload.ts, text: payload.text });
+          const payload = JSON.parse(await unseal(key, row.iv, row.ct)) as {
+            senderId: string;
+            ts: number;
+            text: string;
+            tab?: number;
+          };
+          out.push({ seq: row.seq, senderId: payload.senderId, ts: payload.ts, text: payload.text, tab: payload.tab ?? 1 });
         } catch {
           // single undecryptable row (tampered/foreign key) — skip it
         }
@@ -247,5 +261,50 @@ export async function archiveGetAll(code: string): Promise<ArchivedMessage[]> {
     }
   } catch {
     return [];
+  }
+}
+
+// --- tab preferences (local-only UI state) --------------------------------------
+
+export interface SenderTabsPrefs {
+  /** How many tabs exist, 1..SENDER_MAX_TABS. */
+  tabCount: number;
+  /** Custom display names keyed by tab index ("1".."5"); missing = TabN. */
+  names: Record<string, string>;
+}
+
+/** Local-only tab prefs: count and per-tab display names. */
+export async function getSenderTabsPrefs(): Promise<SenderTabsPrefs> {
+  if (!hasIdb()) return { tabCount: 1, names: {} };
+  try {
+    const db = await openDb();
+    try {
+      const row = await txGet<SenderTabsPrefs>(db, KV_STORE, 'sender-tabs');
+      if (!row) return { tabCount: 1, names: {} };
+      const count = Number.isInteger(row.tabCount) && row.tabCount >= 1 && row.tabCount <= 5 ? row.tabCount : 1;
+      const names: Record<string, string> = {};
+      for (const [k, v] of Object.entries(row.names ?? {})) {
+        if (typeof v === 'string' && v.trim()) names[k] = v.slice(0, 24);
+      }
+      return { tabCount: count, names };
+    } finally {
+      db.close();
+    }
+  } catch {
+    return { tabCount: 1, names: {} };
+  }
+}
+
+export async function saveSenderTabsPrefs(prefs: SenderTabsPrefs): Promise<void> {
+  if (!hasIdb()) return;
+  try {
+    const db = await openDb();
+    try {
+      await txPut(db, KV_STORE, prefs, 'sender-tabs');
+    } finally {
+      db.close();
+    }
+  } catch {
+    // local-only convenience — ignore storage failures
   }
 }

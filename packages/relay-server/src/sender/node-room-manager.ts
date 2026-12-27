@@ -182,6 +182,12 @@ export class InMemorySenderRoomManager {
         case 'rewrap_req':
           this.handleRewrapReq(room, ws, att, msg);
           break;
+        case 'rename':
+          this.handleRename(ws, room, att, msg);
+          break;
+        case 'ping':
+          ws.send(JSON.stringify({ type: 'pong', ts: room.core.now() } satisfies SenderServerMessage));
+          break;
         default:
           this.fail(ws, 'MALFORMED', 'unknown message type');
       }
@@ -346,6 +352,22 @@ export class InMemorySenderRoomManager {
     const seq = core.addPaste(envelope);
 
     this.broadcast(room, { type: 'paste', seq, envelope });
+  }
+
+  /** Handle rename: sanitize, persist to the in-memory core, rebroadcast. */
+  private handleRename(
+    ws: WebSocket,
+    room: RoomState,
+    att: SocketAttachment,
+    msg: Extract<SenderClientMessage, { type: 'rename' }>
+  ): void {
+    if (!att?.deviceId || !room.core.members.has(att.deviceId)) {
+      this.fail(ws, 'MALFORMED', 'hello first');
+      return;
+    }
+    const name = sanitizeName(msg.name);
+    room.core.members.get(att.deviceId)!.name = name;
+    this.broadcast(room, { type: 'member_updated', deviceId: att.deviceId, name });
   }
 
   /** Handle rewrap message. */

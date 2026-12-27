@@ -7,6 +7,7 @@ import {
   SENDER_ALPHABET,
   SENDER_CODE_LENGTH,
   SENDER_MAX_MEMBERS,
+  SENDER_MAX_TABS,
   SenderValidationError,
   b64uEncode,
   generateRoomCode,
@@ -133,6 +134,18 @@ describe('validateSenderEnvelope (relay-side structural checks)', () => {
     expect(() =>
       validateSenderEnvelope(validEnvelope({ wraps: manyWraps.slice(0, SENDER_MAX_MEMBERS) })),
     ).not.toThrow();
+  });
+
+  it('validates the optional tab tag (1..SENDER_MAX_TABS, absent ok)', () => {
+    // Absent = tab 1 on the client; the relay passes the field through.
+    expect(validateSenderEnvelope(validEnvelope()).tab).toBeUndefined();
+    for (let tab = 1; tab <= SENDER_MAX_TABS; tab++) {
+      expect(validateSenderEnvelope(validEnvelope({ tab })).tab).toBe(tab);
+    }
+    expect(() => validateSenderEnvelope(validEnvelope({ tab: 0 }))).toThrow(/MALFORMED/);
+    expect(() => validateSenderEnvelope(validEnvelope({ tab: SENDER_MAX_TABS + 1 }))).toThrow(/MALFORMED/);
+    expect(() => validateSenderEnvelope(validEnvelope({ tab: 2.5 }))).toThrow(/MALFORMED/);
+    expect(() => validateSenderEnvelope(validEnvelope({ tab: '1' }))).toThrow(/MALFORMED/);
   });
 
   it('renders the taxonomy code into the message (integration by code)', () => {

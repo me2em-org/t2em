@@ -73,7 +73,11 @@ export class RoomCrypto {
    * sender's own feed showed "waiting for the decryption key" and
    * their entries could never be re-wrapped for late joiners.
    */
-  async buildEnvelope(plaintext: string, members: readonly SenderMember[]): Promise<SenderEnvelope> {
+  async buildEnvelope(
+    plaintext: string,
+    members: readonly SenderMember[],
+    opts: { tab?: number } = {},
+  ): Promise<SenderEnvelope> {
     const dek = generateFileKey();
     const dekKey = await importAeadKey(dek);
     const payload = await encryptAead(dekKey, encodeUtf8(plaintext));
@@ -92,6 +96,7 @@ export class RoomCrypto {
       senderId: this.#deviceId,
       payload: { iv: b64uEncode(payload.iv), ct: b64uEncode(payload.ciphertext) },
       wraps,
+      ...(opts.tab !== undefined ? { tab: opts.tab } : {}),
     };
   }
 

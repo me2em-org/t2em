@@ -37,6 +37,14 @@ export const SENDER_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 /** Maximum devices per room (Sender ТЗ §7). */
 export const SENDER_MAX_MEMBERS = 8;
 
+/**
+ * Maximum tabs per room UI (Sender backlog 2026-12-27). The tab index
+ * rides INSIDE the validated envelope as optional routing metadata —
+ * the relay sees which tab an entry belongs to (the same trust level
+ * as the public room code), never the plaintext.
+ */
+export const SENDER_MAX_TABS = 5;
+
 /** Maximum retained history entries per room (FIFO, Sender ТЗ §7). */
 export const SENDER_MAX_HISTORY = 50;
 
@@ -182,6 +190,12 @@ export interface SenderEnvelope {
   senderId: Base64Url;
   payload: { iv: Base64Url; ct: Base64Url };
   wraps: SenderWrap[];
+  /**
+   * Optional UI tab the entry was posted into, 1..SENDER_MAX_TABS.
+   * Public routing metadata (relay-visible, like the room code) — it
+   * lets even locked entries render in the right tab. Absent = tab 1.
+   */
+  tab?: number;
 }
 
 export class SenderValidationError extends Error {
@@ -246,6 +260,12 @@ export function validateSenderEnvelope(
       throw new SenderValidationError('INVALID_LENGTH', 'wrap.ct must wrap a 32-byte DEK (48 bytes)');
     }
   }
+  if (v.tab !== undefined) {
+    const tab = v.tab;
+    if (typeof tab !== 'number' || !Number.isInteger(tab) || tab < 1 || tab > SENDER_MAX_TABS) {
+      throw new SenderValidationError('MALFORMED', `tab must be an integer 1..${SENDER_MAX_TABS}`);
+    }
+  }
   return value as unknown as SenderEnvelope;
 }
 
@@ -308,6 +328,19 @@ export type SenderClientMessage =
        *  (late-joiner catch-up that missed the arrival burst). */
       type: 'rewrap_req';
       seqs: number[];
+    }
+  | {
+      /** Update THIS device's display name (relay stamps deviceId from
+       *  the socket attachment and broadcasts member_updated). */
+      type: 'rename';
+      name: string;
+    }
+  | {
+      /** Application-level liveness probe (browsers cannot send WS
+       *  protocol pings). The DO answers `pong`; the client's watchdog
+       *  reconnects when frames stop arriving (dead mobile sockets
+       *  never fire `close`, which silently dropped broadcasts). */
+      type: 'ping';
     };
 
 /** DO → client messages. */
@@ -340,5 +373,16 @@ export type SenderServerMessage =
        *  attachment, never trusted from the wire. */
       from: Base64Url;
       seqs: number[];
+    }
+  | {
+      type: 'member_updated';
+      /** Device whose name changed — stamped by the relay. */
+      deviceId: Base64Url;
+      name: string;
+    }
+  | {
+      /** Reply to the client liveness probe (`ping`). */
+      type: 'pong';
+      ts: number;
     }
   | { type: 'error'; code: SenderErrorCode; message?: string };
